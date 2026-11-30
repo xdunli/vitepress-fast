@@ -1,0 +1,68 @@
+// Verify the restored dist is complete and internally consistent.
+// Usage: node verify.mjs [--repo <dir>] [--src <docsDir>] [--out <dist>] [--snapshot <dir>]
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { computeSnapshotFingerprint, readSnapshotMeta } from './lib/snapshot.mjs'
+
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`)
+  return i >= 0 && process.argv[i + 1] !== undefined ? process.argv[i + 1] : fallback
+}
+const repoRoot = arg('repo', '.')
+const srcDir = arg('src', path.join(repoRoot, 'docs'))
+const outDir = arg('out', path.join(srcDir, '.vitepress', 'dist'))
+const snapshotDir = arg('snapshot', 'snapshot')
+
+const errors = []
+const meta = readSnapshotMeta(snapshotDir)
+if (!meta) errors.push('snapshot meta missing')
+else {
+  const fp = computeSnapshotFingerprint(repoRoot, srcDir, ['vitepress-fast@0.1.0'])
+  if (fp !== meta.fingerprint) errors.push('snapshot fingerprint does not match current sources')
+}
+
+const html = []
+const walk = (dir) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) walk(p)
+    else if (e.name.endsWith('.html')) html.push(p)
+  }
+}
+if (fs.existsSync(outDir)) walk(outDir)
+else errors.push(`dist missing: ${outDir}`)
+
+let empty = 0
+for (const f of html) {
+  if (fs.statSync(f).size === 0) empty++
+}
+if (empty) errors.push(`${empty} empty html files`)
+
+const buildTime = fs.existsSync(path.join(repoRoot, '.buildtime'))
+  ? fs.readFileSync(path.join(repoRoot, '.buildtime'), 'utf8').trim()
+  : ''
+const sample = path.join(outDir, 'en/2.4g/index.html')
+let footer = ''
+if (fs.existsSync(sample)) {
+  const m = /Build Time ([^<]+)/.exec(fs.readFileSync(sample, 'utf8'))
+  footer = m ? m[1].trim() : ''
+  if (buildTime && footer !== buildTime) {
+    errors.push(`footer build time ${JSON.stringify(footer)} != .buildtime ${JSON.stringify(buildTime)}`)
+  }
+}
+
+console.log(
+  JSON.stringify(
+    {
+      pages: html.length,
+      snapshotFingerprint: meta?.fingerprint?.slice(0, 12),
+      buildTime,
+      footer,
+      errors
+    },
+    null,
+    2
+  )
+)
+if (errors.length) process.exitCode = 1

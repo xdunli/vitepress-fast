@@ -1,0 +1,167 @@
+// Validate a built `dist` against a reference build (usually plain VitePress).
+//
+// Usage:
+//   node verify-shard.mjs [--out <dist>] [--baseline <dist>]
+//
+// Defaults: <cwd>/docs/.vitepress/dist and <package>/snapshot/dist.
+// Text is compared with tags removed (not replaced by spaces) so Shiki spans
+// and highlight.js spans compare equal; `exact` compares the full HTML after
+// normalising the build timestamp.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const argv = process.argv.slice(2)
+const arg = (name, fallback) => {
+  const i = argv.indexOf(`--${name}`)
+  return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : fallback
+}
+
+const out = path.resolve(arg('out', path.join(process.cwd(), 'docs', '.vitepress', 'dist')))
+const baselineArg = arg('baseline', path.join(here, 'snapshot', 'dist'))
+const baseline = fs.existsSync(baselineArg) ? path.resolve(baselineArg) : null
+const errors = []
+
+const walk = (dir, base = dir, outList = []) => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) walk(p, base, outList)
+    else outList.push(path.relative(base, p).replace(/\\/g, '/'))
+  }
+  return outList
+}
+
+const files = walk(out)
+const html = files.filter((f) => f.endsWith('.html'))
+const apps = files.filter((f) => /^assets\/app\..*\.js$/.test(f))
+const search = files.filter((f) => /^assets\/chunks\/@localSearchIndex/.test(f))
+const hashmap = JSON.parse(fs.readFileSync(path.join(out, 'hashmap.json'), 'utf8'))
+
+if (!fs.existsSync(path.join(out, '404.html'))) errors.push('404.html missing')
+if (!fs.existsSync(path.join(out, 'assets/chunks'))) errors.push('chunks dir missing')
+if (!html.length) errors.push('no HTML files')
+
+for (const f of search) {
+  const size = fs.statSync(path.join(out, f)).size
+  if (size < 1_000_000) errors.push(`search chunk too small: ${f} (${size})`)
+}
+
+const normalize = (s) => s.replace(/Build Time [^<]*/g, 'Build Time X')
+
+const text = (s) => {
+  const m = /<body[^>]*>([\s\S]*?)<\/body>/.exec(s)
+  return (m ? m[1] : s)
+    .replace(/<script[\s\S]*?<\/script>/g, '')
+    .replace(/<style[\s\S]*?<\/style>/g, '')
+    .replace(/Build Time [^<]+/g, 'Build Time X')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+const squash = (s) => s.replace(/\s+/g, '')
+
+let compared = 0
+let diff = 0
+let wsDiff = 0
+let exactDiff = 0
+let withCode = 0
+let highlighted = 0
+let shikiPages = 0
+let codeBlocksCompared = 0
+let codeBlockDiff = 0
+for (const rel of html) {
+  const raw = fs.readFileSync(path.join(out, rel), 'utf8')
+  if ((raw.match(/<pre/g) || []).length > 0) {
+    withCode++
+    if ((raw.match(/class="hljs-/g) || []).length > 0) highlighted++
+    if (raw.includes('class="shiki')) shikiPages++
+  }
+  if (!baseline) continue
+  const b = path.join(baseline, rel)
+  if (!fs.existsSync(b)) continue
+  compared++
+  const baseRaw = fs.readFileSync(b, 'utf8')
+  const preCur = raw.match(/<pre[\s\S]*?<\/pre>/g) || []
+  const preBase = baseRaw.match(/<pre[\s\S]*?<\/pre>/g) || []
+  if (preCur.length || preBase.length) {
+    if (preCur.length !== preBase.length) codeBlockDiff++
+    else {
+      codeBlocksCompared += preCur.length
+      for (let i = 0; i < preCur.length; i++) {
+        if (preCur[i] !== preBase[i]) {
+          codeBlockDiff++
+          break
+        }
+      }
+    }
+  }
+  if (normalize(baseRaw) !== normalize(raw)) {
+    exactDiff++
+    const baseText = text(baseRaw)
+    const curText = text(raw)
+    if (baseText !== curText) {
+      diff++
+      if (squash(baseText) !== squash(curText)) errors.push(`body diff: ${rel}`)
+      else wsDiff++
+    }
+  }
+}
+
+// Every asset referenced by an HTML file must exist in dist. Public paths are
+// URL-encoded (spaces as %20) while the files on disk are not.
+const fileSet = new Set(files)
+let assetRefs = 0
+let missingRefs = 0
+for (const rel of html) {
+  const s = fs.readFileSync(path.join(out, rel), 'utf8')
+  for (const m of s.matchAll(/(?:src|href)="([^"]*assets\/[^"]+)"/g)) {
+    assetRefs++
+    let ref
+    try {
+      ref = decodeURIComponent(m[1].replace(/^\//, ''))
+    } catch {
+      ref = m[1].replace(/^\//, '')
+    }
+    if (!fileSet.has(ref)) {
+      missingRefs++
+      if (missingRefs <= 5) errors.push(`missing asset: ${rel} -> ${ref}`)
+    }
+  }
+}
+
+console.log(
+  JSON.stringify(
+    {
+      out,
+      baseline,
+      html: html.length,
+      pages: Object.keys(hashmap).length,
+      appChunks: apps.length,
+      searchChunks: search.map((f) => [path.basename(f), fs.statSync(path.join(out, f)).size]),
+      pagesWithCode: withCode,
+      pagesWithShiki: shikiPages,
+      pagesWithHljs: highlighted,
+      compared,
+      exactDiff,
+      bodyDiff: diff,
+      bodyDiffWhitespaceOnly: wsDiff,
+      codeBlocksCompared,
+      codeBlockDiff,
+      assetRefs,
+      missingRefs,
+      errors: errors.slice(0, 10)
+    },
+    null,
+    2
+  )
+)
+if (errors.length) process.exitCode = 1
