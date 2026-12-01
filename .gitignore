@@ -1,0 +1,10 @@
+node_modules/
+.build-tmp/
+cache/
+snapshot/
+profiles/
+reports/
+compare/
+vp2test/
+*.log
+*.cpuprofile
