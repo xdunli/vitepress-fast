@@ -1,0 +1,75 @@
+// Render a subset of pages from a bundle that was built once by
+// `shared-build.mjs`. No bundling happens here: the SSR app and the client
+// assets already exist, so this process only runs Vue SSR and writes HTML.
+//
+// Invoked by shared-build.mjs; not intended to be called directly.
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { loadInternalFns } from './lib/internals.mjs'
+
+const cwd = process.cwd()
+process.env.NODE_ENV = 'production'
+const require = createRequire(path.join(cwd, 'package.json'))
+const { resolveConfig } = await import(pathToFileURL(require.resolve('vitepress')).href)
+
+const argv = process.argv.slice(2)
+const arg = (name, fallback) => {
+  const i = argv.indexOf(`--${name}`)
+  return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : fallback
+}
+
+const root = path.resolve(arg('root', path.join(cwd, 'docs')))
+const shard = Number(arg('shard', '0'))
+const total = Number(arg('total', '1'))
+const limit = Number(arg('limit', '0')) || 0
+const outDir = path.resolve(arg('out', ''))
+const tempDir = path.resolve(arg('temp', ''))
+const cacheDir = path.resolve(arg('cache', ''))
+const stateFile = path.resolve(arg('state', ''))
+const iconsFile = arg('icons', '')
+
+const started = Date.now()
+const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
+const { renderPage } = await loadInternalFns(cwd)
+if (!renderPage) throw new Error('vitepress-fast: renderPage unavailable')
+
+const cfg = await resolveConfig(root, 'build', 'production')
+cfg.outDir = outDir
+cfg.tempDir = tempDir
+cfg.cacheDir = cacheDir
+cfg.ignoreDeadLinks = true
+const allPages = cfg.pages.slice()
+const selected = limit > 0 ? allPages.slice(0, limit) : allPages
+cfg.pages = selected.filter((_, i) => i % total === shard)
+
+const { render } = await import(pathToFileURL(path.join(tempDir, 'app.js')).href)
+const usedIcons = new Set()
+const result = { output: state.clientOutput }
+const pages = [...(shard === 0 ? ['404.md'] : []), ...cfg.pages]
+for (const page of pages) {
+  await renderPage(
+    render,
+    cfg,
+    cfg.rewrites.map[page] || page,
+    result,
+    state.appChunk,
+    state.cssChunk,
+    state.assets,
+    state.pageToHashMap,
+    state.metadataScript,
+    state.additionalHeadTags,
+    usedIcons
+  )
+}
+
+if (iconsFile) {
+  fs.writeFileSync(iconsFile, JSON.stringify([...usedIcons]))
+}
+console.log(
+  `[vp-fast render ${shard + 1}/${total}] ${pages.length} pages in ${(
+    (Date.now() - started) / 1000
+  ).toFixed(2)}s`
+)
