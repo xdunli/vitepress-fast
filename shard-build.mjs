@@ -1,0 +1,607 @@
+// Parallel, sharded VitePress build.
+//
+// Each worker renders a subset of pages in its own process, then the shard
+// outputs are merged into a single `dist`. Syntax highlighting stays on by
+// default; `--no-highlight` is an explicit opt-in speed mode.
+//
+// The local-search index is generated once for the whole site (a shard only
+// sees its own pages, so per-shard indexes would be incomplete). A prebuilt
+// index shipped in `cache/` is reused while the Markdown sources are
+// unchanged; otherwise it is regenerated before the workers start.
+
+import { createRequire } from 'node:module'
+import { pathToFileURL, fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
+import path from 'node:path'
+import fs from 'node:fs'
+import { spawn, execFileSync } from 'node:child_process'
+import zlib from 'node:zlib'
+import { createMergeState, mergeShardPartial, finalizeMerge } from './shard-merge.mjs'
+import { linkPublicDir } from './index.mjs'
+import { resolveWorkers } from './lib/workers.mjs'
+import { vitepressInfo } from './lib/vp-compat.mjs'
+import { CACHE_VERSION } from './lib/transform-cache.mjs'
+import { createSearchContext, docsFromHtml, buildSearchIndex } from './lib/search-docs.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const cwd = process.cwd()
+const require = createRequire(path.join(cwd, 'package.json'))
+const { resolveConfig } = await import(pathToFileURL(require.resolve('vitepress')).href)
+
+const argv = process.argv.slice(2)
+const arg = (name, fallback) => {
+  const i = argv.indexOf(`--${name}`)
+  return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : fallback
+}
+const workerPlan = resolveWorkers(arg('workers', ''))
+const workers = workerPlan.workers
+const limit = Number(arg('limit', '0')) || 0
+const searchIndex = arg('search-index', '')
+const noHighlight = argv.includes('--no-highlight')
+const hljs = argv.includes('--hljs')
+const saveShikiCache = argv.includes('--save-shiki-cache')
+const cacheTransforms = argv.includes('--cache-transforms')
+  ? true
+  : argv.includes('--no-cache-transforms')
+    ? false
+    : undefined
+const keep = argv.includes('--keep')
+const htmlCache = argv.includes('--html-cache')
+const noMerge = argv.includes('--no-merge')
+const siteRoot = path.resolve(arg('root', path.join(cwd, 'docs')))
+
+const t0 = Date.now()
+const log = (...p) => console.log(`[shard +${((Date.now() - t0) / 1000).toFixed(2)}s]`, ...p)
+
+const cfg = await resolveConfig(siteRoot, 'build', 'production')
+const outDir = arg('out-dir', '') ? path.resolve(arg('out-dir', '')) : cfg.outDir
+const pagesAll = limit > 0 ? cfg.pages.slice(0, limit) : cfg.pages
+const totalPages = pagesAll.length
+
+// Balance shards by page size (LPT). Round-robin leaves a few seconds on the
+// table when a shard gets all the heavy pages; VITEPRESS_FAST_ROUND_ROBIN=1
+// restores the old behaviour for comparisons.
+let pageAssignment = null
+// Optional cost-balanced shards (LPT by file size). Off by default: the
+// heuristic helped on a 400-page subset but hurt the full site because render
+// cost is not proportional to file size (mermaid/component pages dominate).
+if (process.env.VITEPRESS_FAST_BALANCE === '1' && workers > 1) {
+  const items = pagesAll.map((page, index) => {
+    let cost = 1
+    try {
+      cost = Math.max(1, fs.statSync(path.join(cfg.srcDir, page)).size)
+    } catch {}
+    return { page, index, cost }
+  })
+  items.sort((a, b) => b.cost - a.cost || a.index - b.index)
+  const bins = Array.from({ length: workers }, () => ({ pages: [], load: 0 }))
+  for (const item of items) {
+    let bin = bins[0]
+    for (const b of bins) if (b.load < bin.load) bin = b
+    bin.pages.push(item)
+    bin.load += item.cost
+  }
+  pageAssignment = bins.map((b) =>
+    b.pages.sort((x, y) => x.index - y.index).map((x) => x.page)
+  )
+}
+const workRoot = path.join(
+  process.env.VITEPRESS_FAST_TMP || path.join(cwd, '.build-tmp'),
+  `vp-shard-${Date.now()}`
+)
+const shardDirs = Array.from({ length: workers }, (_, i) => path.join(workRoot, `s${i}`))
+fs.mkdirSync(workRoot, { recursive: true })
+if (pageAssignment) {
+  pageAssignment.forEach((pages, i) =>
+    fs.writeFileSync(path.join(workRoot, `pages-${i}.json`), JSON.stringify(pages))
+  )
+  log(`shards balanced by page size: ${pageAssignment.map((p) => p.length).join('/')} pages`)
+}
+// When the temp tree lives on another drive, the SSR app cannot resolve the
+// site's packages by walking up. Link node_modules next to the work root.
+if (process.env.VITEPRESS_FAST_TMP) {
+  try {
+    fs.symlinkSync(
+      path.join(cwd, 'node_modules'),
+      path.join(workRoot, 'node_modules'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+  } catch {}
+}
+
+// Safety net: a build killed mid-flight (Ctrl+C, OOM, CI cancellation) can
+// leave a shard tree behind. Those are hundreds of MB each, so sweep old ones.
+try {
+  const tmpRoot = path.join(cwd, '.build-tmp')
+  for (const e of fs.readdirSync(tmpRoot, { withFileTypes: true })) {
+    if (!e.isDirectory() || !e.name.startsWith('vp-shard-')) continue
+    const p = path.join(tmpRoot, e.name)
+    try {
+      if (Date.now() - fs.statSync(p).mtimeMs > 2 * 60 * 60 * 1000) {
+        fs.rmSync(p, { recursive: true, force: true })
+      }
+    } catch {}
+  }
+} catch {}
+
+const vp = vitepressInfo(cwd)
+// Pre-create the parallel-build chunk once; workers then just import it.
+if (!vp.isV2 && process.env.VITEPRESS_FAST_PARALLEL_SHARDS === '1') {
+  try {
+    const { prepareParallelBuild } = await import('./lib/parallel-build.mjs')
+    prepareParallelBuild()
+  } catch {}
+}
+let htmlFp = ''
+if (htmlCache) {
+  const h = createHash('sha256')
+  h.update('vitepress-fast-html-cache-v2')
+  h.update(`|vitepress@${vp.version}`)
+  try {
+    h.update(`|plugin@${JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version}`)
+  } catch {}
+  try {
+    h.update(fs.readFileSync(path.join(cwd, 'package.json')))
+  } catch {}
+  try {
+    h.update(
+      `|git@${execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore']
+      }).trim()}`
+    )
+  } catch {}
+  const cfgDir = path.dirname(cfg.configPath)
+  const hashDir = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (['dist', 'cache', '.temp', 'node_modules'].includes(e.name)) continue
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) hashDir(p)
+      else {
+        h.update(path.relative(cfgDir, p).replace(/\\/g, '/'))
+        h.update('\0')
+        h.update(fs.readFileSync(p))
+      }
+    }
+  }
+  try {
+    hashDir(cfgDir)
+  } catch {}
+  htmlFp = h.digest('hex')
+  log(`html cache: on (fp=${htmlFp.slice(0, 12)})`)
+}
+
+const packagedIndex = path.join(
+  here,
+  'cache',
+  vp.isV2 ? 'search-index.v2.json' : 'search-index.json'
+)
+const packagedMeta = path.join(
+  here,
+  'cache',
+  vp.isV2 ? 'search-index.v2.meta.json' : 'search-index.meta.json'
+)
+
+function sourceFingerprint(srcDir) {
+  const files = []
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === '.vitepress' || e.name === 'node_modules' || e.name === 'public') continue
+      const p = path.join(dir, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.name.endsWith('.md')) files.push(p)
+    }
+  }
+  walk(srcDir)
+  files.sort()
+  const h = createHash('sha256')
+  for (const f of files) {
+    h.update(path.relative(srcDir, f).replace(/\\/g, '/'))
+    h.update('\0')
+    h.update(fs.readFileSync(f))
+    h.update('\0')
+  }
+  return h.digest('hex')
+}
+
+function runSearchPrecompute(outFile) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      [path.join(here, 'search-precompute.mjs'), '--root', siteRoot, '--out', outFile, ...(limit > 0 ? ['--limit', String(limit)] : [])],
+      { cwd, env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=3072' }, stdio: 'inherit' }
+    )
+    child.on('error', reject)
+    child.on('exit', (code) =>
+      code === 0 ? resolve() : reject(new Error(`search precompute exited ${code}`))
+    )
+  })
+}
+
+let indexFile = searchIndex ? path.resolve(searchIndex) : ''
+if (!indexFile && limit === 0 && fs.existsSync(packagedIndex) && fs.existsSync(packagedMeta)) {
+  try {
+    const meta = JSON.parse(fs.readFileSync(packagedMeta, 'utf8'))
+    if (
+      meta.fingerprint &&
+      meta.vitepress === vp.version &&
+      meta.fingerprint === sourceFingerprint(cfg.srcDir)
+    ) {
+      indexFile = packagedIndex
+      log(`search index: packaged index is up to date (vitepress ${vp.version})`)
+    }
+  } catch {}
+}
+function saveIndexCache() {
+  if (limit > 0) return
+  try {
+    fs.copyFileSync(indexFile, packagedIndex)
+    fs.writeFileSync(
+      packagedMeta,
+      JSON.stringify({
+        fingerprint: sourceFingerprint(cfg.srcDir),
+        vitepress: vp.version,
+        generatedAt: new Date().toISOString()
+      })
+    )
+  } catch {}
+}
+
+const serialIndex = process.env.VITEPRESS_FAST_SERIAL_INDEX === '1'
+const precomputeIndex = process.env.VITEPRESS_FAST_PRECOMPUTE_INDEX === '1'
+let mergeState = null
+let indexPending = false
+let indexPromise = null
+let captureSearch = false
+if (!indexFile) {
+  if (precomputeIndex) {
+    indexFile = path.join(workRoot, 'search-index.json')
+    if (serialIndex) {
+      log('search index: generating for the whole site (serial)...')
+      await runSearchPrecompute(indexFile)
+      saveIndexCache()
+    } else {
+      log('search index: generating for the whole site (in parallel with the bundles)...')
+      indexPending = true
+      indexPromise = runSearchPrecompute(indexFile).then(saveIndexCache)
+    }
+  } else {
+    // Build the index from the HTML the shards already render. The client
+    // bundle only needs a placeholder with the right locale keys; the real
+    // index replaces those chunks after the merge.
+    const locales = Object.keys(cfg.site.locales || {})
+    if (!locales.includes('root')) locales.unshift('root')
+    indexFile = path.join(workRoot, 'search-placeholder.json')
+    fs.writeFileSync(
+      indexFile,
+      JSON.stringify(Object.fromEntries(locales.map((k) => [k, '{}'])))
+    )
+    captureSearch = true
+    log(`search index: building from rendered HTML (${locales.join(',')}) after the shards`)
+  }
+}
+
+log(
+  `pages=${totalPages} workers=${workers} (${workerPlan.source}) vitepress=${vp.version}${vp.isV2 ? ' rolldown' : ''} highlight=${noHighlight ? 'off' : hljs ? 'hljs' : 'shiki'} out=${outDir}`
+)
+
+function runWorker(i) {
+  return new Promise((resolve, reject) => {
+    const args = [
+      path.join(here, 'worker.mjs'),
+      '--root', cfg.srcDir,
+      '--shard', String(i),
+      '--total', String(workers),
+      '--out', shardDirs[i],
+      '--search-index', indexFile
+    ]
+    if (indexPending) args.push('--wait-search-index')
+    if (captureSearch) args.push('--capture-search', path.join(shardDirs[i], 'search-capture.json'))
+    if (pageAssignment) args.push('--pages-file', path.join(workRoot, `pages-${i}.json`))
+    if (htmlCache && htmlFp) {
+      args.push('--html-cache-dir', path.join(here, 'cache', 'html'), '--html-fp', htmlFp)
+    }
+
+    if (limit > 0) args.push('--limit', String(limit))
+    if (noHighlight) args.push('--no-highlight')
+    if (hljs) args.push('--hljs')
+    if (cacheTransforms === true) args.push('--cache-transforms')
+    if (cacheTransforms === false) args.push('--no-cache-transforms')
+    if (argv.includes('--profile')) args.push('--profile')
+    if (argv.includes('--no-treeshake')) args.push('--no-treeshake')
+    const concurrency = arg('concurrency', '')
+    if (concurrency) args.push('--concurrency', concurrency)
+    const env = { ...process.env, NODE_OPTIONS: '--max-old-space-size=3072' }
+    if (process.env.VITEPRESS_FAST_CPU_PROFILE) {
+      const dir = path.join(cwd, 'profiles')
+      fs.mkdirSync(dir, { recursive: true })
+      env.NODE_OPTIONS += ` --cpu-prof --cpu-prof-dir=${dir}`
+    }
+    if (saveShikiCache) {
+      args.push('--save-shiki-cache')
+      env.VITEPRESS_FAST_SHIKI_CACHE_SAVE = '1'
+      env.VITEPRESS_FAST_SHIKI_CACHE_OUT = path.join(shardDirs[i], 'shiki-cache.json.gz')
+    }
+    const child = spawn(process.execPath, args, {
+      cwd,
+      env,
+      stdio: 'inherit'
+    })
+    child.on('error', reject)
+    child.on('exit', (code) => {
+      if (code !== 0) return reject(new Error(`worker ${i} exited ${code}`))
+      // Merge this shard now, while the remaining workers still render.
+      if (mergeState) {
+        try {
+          mergeShardPartial(shardDirs[i], mergeState, i)
+        } catch (err) {
+          return reject(err)
+        }
+      }
+      if (limit === 0) {
+        try {
+          const part = path.join(shardDirs[i], 'transform-cache.json.gz')
+          if (fs.existsSync(`${part}.dirty`)) mergeTransformCachePart(part)
+        } catch {}
+      }
+      resolve()
+    })
+  })
+}
+
+// Each worker dumped the entries it rendered into its own shard directory.
+// Union them into the package cache so later builds can skip Shiki entirely.
+function mergeShikiCacheParts(dirs) {
+  const target = path.join(here, 'cache', 'shiki-cache.json.gz')
+  const merged = {}
+  let salt = null
+  let parts = 0
+  for (const dir of dirs) {
+    const file = path.join(dir, 'shiki-cache.json.gz')
+    if (!fs.existsSync(file)) continue
+    let json
+    try {
+      json = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'))
+    } catch {
+      continue
+    }
+    if (!json?.entries) continue
+    if (salt === null) salt = json.salt
+    if (json.salt !== salt) continue
+    Object.assign(merged, json.entries)
+    parts++
+  }
+  if (!parts) {
+    log('shiki cache: no worker cache parts found')
+    return
+  }
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  const payload = zlib.gzipSync(Buffer.from(JSON.stringify({ salt, entries: merged })), { level: 9 })
+  fs.writeFileSync(target, payload)
+  log(
+    `shiki cache: ${Object.keys(merged).length} blocks from ${parts} parts -> ${(
+      payload.length / 1024 / 1024
+    ).toFixed(1)} MB`
+  )
+}
+
+let transformCacheEntries = 0
+// Each worker writes its own transform-cache part. Union it into the package
+// cache as soon as the worker exits, so the gzip work overlaps with the other
+// shards' rendering instead of running after the build.
+function mergeTransformCachePart(file) {
+  if (!fs.existsSync(file)) return
+  const target = path.join(here, 'cache', 'transform-cache.json.gz')
+  let data
+  try {
+    data = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'))
+  } catch {
+    return
+  }
+  if (!data?.entries) return
+  let current = null
+  try {
+    const cur = JSON.parse(zlib.gunzipSync(fs.readFileSync(target)).toString('utf8'))
+    if (cur.version === CACHE_VERSION && cur.fingerprint === data.fingerprint) current = cur
+  } catch {}
+  const entries = current?.entries || {}
+  Object.assign(entries, data.entries)
+  try {
+    const payload = zlib.gzipSync(
+      Buffer.from(JSON.stringify({ version: CACHE_VERSION, fingerprint: data.fingerprint, entries })),
+      { level: 6 }
+    )
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, payload)
+    transformCacheEntries = Object.keys(entries).length
+  } catch {}
+}
+
+// Seed each shard's cache from the package cache so a warm run hits in every
+// worker. Each worker saves back to its own file; the parts are merged after
+// the build (concurrent writes to one gzipped file would clobber each other).
+if (limit === 0) {
+  const pkgCache = path.join(here, 'cache', 'transform-cache.json.gz')
+  if (fs.existsSync(pkgCache)) {
+    for (const dir of shardDirs) {
+      fs.mkdirSync(dir, { recursive: true })
+      try {
+        fs.copyFileSync(pkgCache, path.join(dir, 'transform-cache.json.gz'))
+      } catch {}
+    }
+  }
+}
+
+function applyIndex(index, source) {
+  if (limit === 0) {
+    try {
+      fs.writeFileSync(packagedIndex, JSON.stringify(index))
+      fs.writeFileSync(
+        packagedMeta,
+        JSON.stringify({
+          fingerprint: sourceFingerprint(cfg.srcDir),
+          vitepress: vp.version,
+          generatedAt: new Date().toISOString()
+        })
+      )
+    } catch {}
+  }
+  let written = 0
+  const chunksDir = path.join(outDir, 'assets', 'chunks')
+  if (fs.existsSync(chunksDir)) {
+    for (const file of fs.readdirSync(chunksDir)) {
+      const m = /^@localSearchIndex([^.]+)\.[^/]+\.js$/.exec(file)
+      if (!m) continue
+      const locale = m[1]
+      fs.writeFileSync(
+        path.join(chunksDir, file),
+        `export default ${JSON.stringify(index[locale] ?? '{}')};\n`
+      )
+      written++
+    }
+  }
+  log(
+    `search index: ${Object.keys(index).length} locales, ${written} chunks applied (${source})`
+  )
+}
+
+function buildIndexFromCapture() {
+  const merged = {}
+  for (const dir of shardDirs) {
+    const file = path.join(dir, 'search-capture.json')
+    if (!fs.existsSync(file)) continue
+    try {
+      Object.assign(merged, JSON.parse(fs.readFileSync(file, 'utf8')))
+    } catch {}
+  }
+  const ctx = createSearchContext(cfg, vp)
+  const docs = []
+  let missing = 0
+  const missingPages = []
+  const pages = limit > 0 ? cfg.pages.slice(0, limit) : cfg.pages
+  for (const page of pages) {
+    const html = merged[page]
+    if (html === undefined) {
+      missing++
+      if (missingPages.length < 8) missingPages.push(page)
+      continue
+    }
+    docs.push(...docsFromHtml(ctx, page, html))
+  }
+  const index = buildSearchIndex(ctx, docs)
+  applyIndex(index, `parent, ${docs.length} sections, ${missing} missing`)
+}
+
+function waitForCaptures(files, timeoutMs) {
+  const deadline = Date.now() + timeoutMs
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  return (async () => {
+    for (;;) {
+      if (files.every((f) => fs.existsSync(f))) return
+      if (Date.now() > deadline) throw new Error('search capture timeout')
+      await sleep(150)
+    }
+  })()
+}
+
+function runIndexBuild() {
+  const out = path.join(workRoot, 'search-index.json')
+  return new Promise((resolve, reject) => {
+    const args = [
+      path.join(here, 'search-index-build.mjs'),
+      '--root', siteRoot,
+      '--work', workRoot,
+      '--shards', String(workers),
+      '--out', out
+    ]
+    if (limit > 0) args.push('--limit', String(limit))
+    const child = spawn(process.execPath, args, {
+      cwd,
+      env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=3072' },
+      stdio: 'inherit'
+    })
+    child.on('error', reject)
+    child.on('exit', (code) =>
+      code === 0 ? resolve(out) : reject(new Error(`search index build exited ${code}`))
+    )
+  })
+}
+
+// Start the index builder before the workers finish: it waits for the client
+// build's captures, then runs alongside SSR bundling and page rendering.
+let indexBuild = null
+if (captureSearch) {
+  indexBuild = (async () => {
+    await waitForCaptures(
+      shardDirs.map((d) => path.join(d, 'search-capture.json')),
+      20 * 60 * 1000
+    )
+    return runIndexBuild()
+  })()
+  indexBuild.catch(() => {})
+}
+
+try {
+  if (!noMerge) mergeState = createMergeState(outDir)
+  // Public files are identical in every shard: link them once in the parent
+  // while the workers render, instead of four times inside the shards.
+  let publicPromise = null
+  if (!noMerge) {
+    publicPromise = (async () => {
+      const t = Date.now()
+      const r = linkPublicDir(path.join(cfg.srcDir, 'public'), outDir)
+      log(
+        `public: ${r.linked} linked, ${r.copied} copied (${((Date.now() - t) / 1000).toFixed(2)}s)`
+      )
+    })()
+    publicPromise.catch(() => {})
+  }
+  await Promise.all(shardDirs.map((_, i) => runWorker(i)))
+  if (publicPromise) await publicPromise
+  if (indexPromise) await indexPromise
+  log('all shards done')
+  if (!noMerge) {
+    finalizeMerge(shardDirs, mergeState, log)
+  }
+  if (limit === 0 && transformCacheEntries) {
+    log(`transform cache: ${transformCacheEntries} entries`)
+  }
+  if (captureSearch) {
+    let built = null
+    if (indexBuild) {
+      try {
+        built = await indexBuild
+      } catch (err) {
+        log('search index child failed:', err?.message || err)
+      }
+    }
+    if (built) applyIndex(JSON.parse(fs.readFileSync(built, 'utf8')), 'child process')
+    else buildIndexFromCapture()
+  }
+  log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
+  // Authoring step, deliberately after the timing line: it only needs to run
+  // when the Markdown sources changed and the cache should be refreshed.
+  if (saveShikiCache) mergeShikiCacheParts(shardDirs)
+  if (!keep) {
+    // Delete in the background: ~1.6 GB of shard temp trees would otherwise
+    // add ~10 s to the user-visible build time. The startup sweeper removes
+    // leftovers if the detached process loses the race with process exit.
+    try {
+      const child = spawn(
+        process.execPath,
+        ['-e', `require('fs').rmSync(${JSON.stringify(workRoot)},{recursive:true,force:true})`],
+        { detached: true, stdio: 'ignore', windowsHide: true }
+      )
+      child.unref()
+    } catch {
+      try {
+        fs.rmSync(workRoot, { recursive: true, force: true })
+      } catch {}
+    }
+  }
+} catch (err) {
+  log('FAILED:', err?.stack || err)
+  log('shards kept at', workRoot)
+  process.exitCode = 1
+}
