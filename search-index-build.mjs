@@ -1,0 +1,64 @@
+// Build the local-search index from the Markdown HTML captured by the shard
+// workers. Runs as a separate process while the workers are still bundling
+// the SSR app and rendering pages, so the index build is off the critical
+// path on machines with spare cores.
+//
+// Usage: node search-index-build.mjs --root <site> --work <shard work dir> \
+//          --shards N --out <index.json> [--limit N]
+
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { vitepressInfo } from './lib/vp-compat.mjs'
+import { createSearchContext, docsFromHtml, buildSearchIndex } from './lib/search-docs.mjs'
+
+const cwd = process.cwd()
+const require = createRequire(path.join(cwd, 'package.json'))
+const { resolveConfig } = await import(pathToFileURL(require.resolve('vitepress')).href)
+const vp = vitepressInfo(cwd)
+
+const argv = process.argv.slice(2)
+const arg = (name, fallback) => {
+  const i = argv.indexOf(`--${name}`)
+  return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : fallback
+}
+const root = path.resolve(arg('root', path.join(cwd, 'docs')))
+const workRoot = path.resolve(arg('work', path.join(cwd, '.build-tmp')))
+const shards = Math.max(1, Number(arg('shards', '1')) || 1)
+const outFile = path.resolve(arg('out', path.join(workRoot, 'search-index.json')))
+const limit = Number(arg('limit', '0')) || 0
+
+const cfg = await resolveConfig(root, 'build', 'production')
+if (limit > 0) cfg.pages = cfg.pages.slice(0, limit)
+
+const merged = {}
+let parts = 0
+for (let i = 0; i < shards; i++) {
+  const file = path.join(workRoot, `s${i}`, 'search-capture.json')
+  if (!fs.existsSync(file)) continue
+  try {
+    Object.assign(merged, JSON.parse(fs.readFileSync(file, 'utf8')))
+    parts++
+  } catch {}
+}
+
+const ctx = createSearchContext(cfg, vp)
+const docs = []
+let missing = 0
+for (const page of cfg.pages) {
+  const html = merged[page]
+  if (html === undefined) {
+    missing++
+    continue
+  }
+  docs.push(...docsFromHtml(ctx, page, html))
+}
+const index = buildSearchIndex(ctx, docs)
+fs.mkdirSync(path.dirname(outFile), { recursive: true })
+const tmp = `${outFile}.${process.pid}.tmp`
+fs.writeFileSync(tmp, JSON.stringify(index))
+fs.renameSync(tmp, outFile)
+console.log(
+  `[search-index] pages=${cfg.pages.length} sections=${docs.length} missing=${missing} parts=${parts} bytes=${fs.statSync(outFile).size}`
+)
