@@ -202,7 +202,8 @@ vitepress-fast [选项]
 | `VITEPRESS_FAST_SERIAL_INDEX=1` | 让预计算回退路径串行执行（需配合 `PRECOMPUTE_INDEX`） |
 | `VITEPRESS_FAST_PRECOMPUTE_INDEX=1` | 使用旧的“单独渲染整站”搜索预计算，而不是从渲染好的 HTML 派生 |
 | `VITEPRESS_FAST_EXTERNALIZED=1` | `--externalize` 的等价环境变量 |
-| `VITEPRESS_FAST_BALANCE=1` | 按页面大小均衡分片（默认关） |
+| `VITEPRESS_FAST_BALANCE=1` | 没有实测成本数据时，按页面大小均衡分片的回退策略 |
+| `VITEPRESS_FAST_ROUND_ROBIN=1` | 强制按轮询顺序分配页面，忽略实测成本数据 |
 
 ## 代码高亮
 
@@ -260,6 +261,8 @@ CI 里可以把 `node_modules/vitepress-fast/cache/transform-cache.json.gz` 作�
 
 1. `shard-build.mjs` 只解析一次站点配置，拿到完整页面列表。
 2. 页面按轮询分配：第 `i` 个 worker 渲染所有 `index % workers === i` 的页面。轮询能让语言和目录均匀散开，不会出现某个 worker 分到全部重页面。
+
+首次构建按轮询顺序分配页面。每个 worker 用相邻两次 HTML 定稿的间隔记录每页渲染耗时，父进程把这些计时合并进 `cache/page-costs.json`。之后的构建用实测成本按“最长处理时间优先”均衡分片，几个重页面不再让某个 worker 落后其他分片；没测到的页面按单位成本参与分配。设置 `VITEPRESS_FAST_ROUND_ROBIN=1` 可强制回到旧的轮询顺序；`VITEPRESS_FAST_BALANCE=1` 在没有实测数据时回退到按页面大小均衡。
 3. 每个 worker 调用 VitePress 自己的 `build()`，只传它那部分 `pages`。它为自己这批页面打包 client/server，输出到独立目录。
 4. 搜索索引只针对整站生成一次（见下节），再注入每个 worker，所以尽管没有 worker 看得到全部页面，搜索仍然是完整的。
 5. `shard-merge.mjs` 把各分片目录硬链接进 `dist/`，合并 `hashmap.json`，并重写 metadata chunk，让客户端跳转能解析到所有页面。

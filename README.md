@@ -56,6 +56,8 @@ The build therefore runs in three phases:
 
 The merge is measured in seconds because it moves directory entries, not file contents.
 
+Pages are assigned to shards in round-robin order on the first build. Each worker records how long its pages took — the gap between consecutive HTML finalizations, which is that page's render cost — and the parent merges those timings into `cache/page-costs.json`. Later builds use those measured costs to balance shards with a longest-processing-time-first assignment, so a few heavy pages no longer leave one worker trailing the others; pages the previous build never measured count as a unit cost. Set `VITEPRESS_FAST_ROUND_ROBIN=1` to force the old order; `VITEPRESS_FAST_BALANCE=1` balances by file size when no measured data exists.
+
 ## Install
 
 ```bash
@@ -202,7 +204,8 @@ Environment variables:
 | `VITEPRESS_FAST_SERIAL_INDEX=1` | Serialize the precompute fallback (only with `PRECOMPUTE_INDEX`) |
 | `VITEPRESS_FAST_PRECOMPUTE_INDEX=1` | Use the old render-based search precompute instead of deriving it from the rendered HTML |
 | `VITEPRESS_FAST_EXTERNALIZED=1` | Alias for `--externalize` |
-| `VITEPRESS_FAST_BALANCE=1` | Balance shards by page size (off) |
+| `VITEPRESS_FAST_BALANCE=1` | Fall back to balancing shards by page size when no measured cost data exists |
+| `VITEPRESS_FAST_ROUND_ROBIN=1` | Force round-robin page assignment (ignore measured costs) |
 
 ## Syntax highlighting
 
