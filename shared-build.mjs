@@ -86,7 +86,7 @@ const packagedMeta = path.join(
   vp.isV2 ? 'search-index.v2.meta.json' : 'search-index.meta.json'
 )
 
-function sourceFingerprint(srcDir) {
+async function sourceFingerprint(srcDir) {
   const files = []
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -99,10 +99,14 @@ function sourceFingerprint(srcDir) {
   walk(srcDir)
   files.sort()
   const h = createHash('sha256')
-  for (const f of files) {
-    h.update(path.relative(srcDir, f).replace(/\\/g, '/'))
+  // Read files in parallel: on a large site the sequential readFileSync
+  // loop dominates the fingerprint time. The hash itself is still
+  // sequential so the digest stays deterministic.
+  const contents = await Promise.all(files.map((f) => fs.promises.readFile(f)))
+  for (let i = 0; i < files.length; i++) {
+    h.update(path.relative(srcDir, files[i]).replace(/\\/g, '/'))
     h.update('\0')
-    h.update(fs.readFileSync(f))
+    h.update(contents[i])
     h.update('\0')
   }
   return h.digest('hex')
@@ -129,7 +133,7 @@ if (!indexFile && limit === 0 && fs.existsSync(packagedIndex) && fs.existsSync(p
     if (
       meta.fingerprint &&
       meta.vitepress === vp.version &&
-      meta.fingerprint === sourceFingerprint(cfg.srcDir)
+      meta.fingerprint === await sourceFingerprint(cfg.srcDir)
     ) {
       indexFile = packagedIndex
       log(`search index: packaged index is up to date (vitepress ${vp.version})`)
@@ -146,7 +150,7 @@ if (!indexFile) {
       fs.writeFileSync(
         packagedMeta,
         JSON.stringify({
-          fingerprint: sourceFingerprint(cfg.srcDir),
+          fingerprint: await sourceFingerprint(cfg.srcDir),
           vitepress: vp.version,
           generatedAt: new Date().toISOString()
         })
