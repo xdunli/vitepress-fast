@@ -233,6 +233,16 @@ function sourceFingerprint(srcDir) {
   return h.digest('hex')
 }
 
+// Hashing every Markdown source is not cheap on a large site. The packaged
+// index check, saveIndexCache and applyIndex all need the same value: compute
+// it once per build and reuse. This also makes the index metadata describe
+// the sources the index was actually built from.
+let srcFingerprint = null
+function getSrcFingerprint() {
+  if (srcFingerprint === null) srcFingerprint = sourceFingerprint(cfg.srcDir)
+  return srcFingerprint
+}
+
 function runSearchPrecompute(outFile) {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -254,7 +264,7 @@ if (!indexFile && limit === 0 && fs.existsSync(packagedIndex) && fs.existsSync(p
     if (
       meta.fingerprint &&
       meta.vitepress === vp.version &&
-      meta.fingerprint === sourceFingerprint(cfg.srcDir)
+      meta.fingerprint === getSrcFingerprint()
     ) {
       indexFile = packagedIndex
       log(`search index: packaged index is up to date (vitepress ${vp.version})`)
@@ -268,7 +278,7 @@ function saveIndexCache() {
     fs.writeFileSync(
       packagedMeta,
       JSON.stringify({
-        fingerprint: sourceFingerprint(cfg.srcDir),
+        fingerprint: getSrcFingerprint(),
         vitepress: vp.version,
         generatedAt: new Date().toISOString()
       })
@@ -468,7 +478,7 @@ function applyIndex(index, source) {
       fs.writeFileSync(
         packagedMeta,
         JSON.stringify({
-          fingerprint: sourceFingerprint(cfg.srcDir),
+          fingerprint: getSrcFingerprint(),
           vitepress: vp.version,
           generatedAt: new Date().toISOString()
         })
