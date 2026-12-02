@@ -18,7 +18,7 @@ const errors = []
 const meta = readSnapshotMeta(snapshotDir)
 if (!meta) errors.push('snapshot meta missing')
 else {
-  const fp = computeSnapshotFingerprint(repoRoot, srcDir, ['vitepress-fast@0.1.0'])
+  const fp = await computeSnapshotFingerprint(repoRoot, srcDir, ['vitepress-fast@0.1.0'])
   if (fp !== meta.fingerprint) errors.push('snapshot fingerprint does not match current sources')
 }
 

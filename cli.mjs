@@ -83,7 +83,7 @@ function runChild(args) {
 
 async function snapshotContext() {
   const cfg = await resolveConfig(root, 'build', 'production')
-  const fingerprint = computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag])
+  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag])
   return { cfg, fingerprint }
 }
 
@@ -153,7 +153,7 @@ if (!argv.includes('--no-shard')) {
   }
 
   if (snapshotMode && !outDirOverride) {
-    const after = computeSnapshotFingerprint(repoRoot, ctx.cfg.srcDir, [pluginTag])
+    const after = await computeSnapshotFingerprint(repoRoot, ctx.cfg.srcDir, [pluginTag])
     if (after === ctx.fingerprint) {
       saveSnapshot(snapshotDir, ctx.cfg.outDir, after, fs.existsSync(path.join(repoRoot, '.buildtime'))
         ? fs.readFileSync(path.join(repoRoot, '.buildtime'), 'utf8').trim()
@@ -191,7 +191,7 @@ try {
   const buildTime = fs.existsSync(buildTimeFile)
     ? fs.readFileSync(buildTimeFile, 'utf8').trim()
     : new Date().toLocaleString('zh-CN')
-  const fingerprint = computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag])
+  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag])
 
   if (argv.includes('--save-snapshot')) {
     if (!fs.existsSync(outDir)) throw new Error(`no dist to snapshot: ${outDir}`)
@@ -227,7 +227,7 @@ try {
   })
 
   if (snapshotMode) {
-    const after = computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag])
+    const after = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag])
     if (after === fingerprint) {
       saveSnapshot(snapshotDir, outDir, after, buildTime)
       log('snapshot saved:', snapshotDir)
