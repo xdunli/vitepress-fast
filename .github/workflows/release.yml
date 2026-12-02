@@ -44,8 +44,9 @@ jobs:
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
-          run="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=20" \
-            --jq '[.workflow_runs[] | select(.status == "completed")][0] // empty')"
+          # The head_sha query filter is unreliable on this endpoint; list recent runs and match the sha in jq.
+          run="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?per_page=20" \
+            | jq --arg sha "$sha" '[.workflow_runs[] | select(.head_sha == $sha and .status == "completed")][0] // empty')"
           if [ -z "$run" ]; then
             echo "no completed CI run on $sha - push the commit to main and let CI finish first"
             exit 1
