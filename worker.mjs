@@ -191,6 +191,13 @@ for (const dir of [outDir, tempDir, cacheDir]) fs.mkdirSync(dir, { recursive: tr
 
 const started = Date.now()
 let capturedSearch = null
+// Per-page build cost (ms) captured by the transformHtml wrapper below;
+// written to disk after the build so the next build can balance shards.
+const pageCosts = new Map()
+// Completion time (ms) of the previous transformHtml call: transformHtml is
+// called once per rendered page in render order, so the gap between two
+// consecutive calls is that page's render + assembly cost.
+let lastHtmlDone = null
 await build(root, {
   onAfterConfigResolve(cfg) {
     if (captureSearchFile) {
@@ -238,6 +245,36 @@ await build(root, {
       fast,
       profile
     })
+    // transformHtml is called once per rendered page, in render order, so the
+    // gap between two consecutive calls is that page's cost. (Pairing it with
+    // transformPageData does not work: the data transforms all run in an
+    // earlier phase, so that gap measures the phase boundary, not the page.)
+    const origTransformHtml = typeof cfg.transformHtml === 'function'
+      ? cfg.transformHtml
+      : (html) => html
+    cfg.transformHtml = function (html, htmlFileName, ctx, ...rest) {
+      const t = process.hrtime.bigint()
+      const result = origTransformHtml.call(this, html, htmlFileName, ctx, ...rest)
+      const done = () => {
+          const now = Number(process.hrtime.bigint()) / 1e6
+          // Prefer the page id from the render context; fall back to the
+          // output path (<outDir>/<page>.html) when it is absent.
+          let page = typeof ctx?.page === 'string' ? ctx.page : ''
+          if (!page) {
+            const rel = String(htmlFileName).replace(/\\/g, '/')
+            const prefix = String(outDir).replace(/\\/g, '/') + '/'
+            page = rel.startsWith(prefix) ? rel.slice(prefix.length) : rel
+            page = page.replace(/\.html$/, '.md')
+          }
+          // First page of the shard: no previous arrival to diff against,
+          // so use its own assembly time as a lower bound.
+          pageCosts.set(page, lastHtmlDone === null ? now - Number(t) / 1e6 : now - lastHtmlDone)
+          lastHtmlDone = now
+        }
+        if (result && typeof result.then === 'function') result.then(done, () => {})
+        else done()
+      return result
+    }
     console.log(
       `[vp-fast worker ${shard + 1}/${total}] ${cfg.pages.length} pages -> ${outDir}`
     )
@@ -248,6 +285,17 @@ if (captureSearchFile && capturedSearch && !fs.existsSync(captureSearchFile)) {
   fs.mkdirSync(path.dirname(captureSearchFile), { recursive: true })
   fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(capturedSearch)))
   fs.renameSync(tmp, captureSearchFile)
+}
+// Hand the parent this shard's per-page timings so the next build can
+// balance shards by measured cost. Written even when small: the merge is a
+// plain JSON union, and a missing file just means "no data yet".
+if (pageCosts.size) {
+  try {
+    const file = path.join(shardRoot, 'page-costs.json')
+    const tmp = `${file}.${process.pid}.tmp`
+    fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(pageCosts)))
+    fs.renameSync(tmp, file)
+  } catch {}
 }
 const cpu = process.cpuUsage()
 console.log(

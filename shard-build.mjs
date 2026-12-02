@@ -58,32 +58,60 @@ const outDir = arg('out-dir', '') ? path.resolve(arg('out-dir', '')) : cfg.outDi
 const pagesAll = limit > 0 ? cfg.pages.slice(0, limit) : cfg.pages
 const totalPages = pagesAll.length
 
-// Balance shards by page size (LPT). Round-robin leaves a few seconds on the
-// table when a shard gets all the heavy pages; VITEPRESS_FAST_ROUND_ROBIN=1
-// restores the old behaviour for comparisons.
+// Balance shards (LPT by measured page cost, falling back to page size).
+// Round-robin leaves a few seconds on the table when a shard gets all the
+// heavy pages; VITEPRESS_FAST_ROUND_ROBIN=1 restores the old behaviour.
 let pageAssignment = null
-// Optional cost-balanced shards (LPT by file size). Off by default: the
-// heuristic helped on a 400-page subset but hurt the full site because render
-// cost is not proportional to file size (mermaid/component pages dominate).
-if (process.env.VITEPRESS_FAST_BALANCE === '1' && workers > 1) {
-  const items = pagesAll.map((page, index) => {
-    let cost = 1
-    try {
-      cost = Math.max(1, fs.statSync(path.join(cfg.srcDir, page)).size)
-    } catch {}
-    return { page, index, cost }
-  })
-  items.sort((a, b) => b.cost - a.cost || a.index - b.index)
-  const bins = Array.from({ length: workers }, () => ({ pages: [], load: 0 }))
-  for (const item of items) {
-    let bin = bins[0]
-    for (const b of bins) if (b.load < bin.load) bin = b
-    bin.pages.push(item)
-    bin.load += item.cost
+const roundRobin = process.env.VITEPRESS_FAST_ROUND_ROBIN === '1'
+// Measured per-page build costs from the previous build (the workers write
+// them after rendering). Balancing by measured time beats both round-robin
+// (heavy pages can cluster in one shard) and file size (render cost is not
+// proportional to it: mermaid/component pages dominate).
+let measuredCosts = null
+if (limit === 0 && workers > 1) {
+  try {
+    const file = path.join(here, 'cache', 'page-costs.json')
+    if (fs.existsSync(file)) measuredCosts = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch {}
+}
+if (!roundRobin && workers > 1) {
+  const costOf = measuredCosts
+    ? (page) => (measuredCosts[page] || 1)
+    : process.env.VITEPRESS_FAST_BALANCE === '1'
+      ? (page) => {
+          let cost = 1
+          try {
+            cost = Math.max(1, fs.statSync(path.join(cfg.srcDir, page)).size)
+          } catch {}
+          return cost
+        }
+      : null
+  if (costOf) {
+    const items = pagesAll.map((page, index) => ({ page, index, cost: costOf(page) }))
+    items.sort((a, b) => b.cost - a.cost || a.index - b.index)
+    const bins = Array.from({ length: workers }, () => ({ pages: [], load: 0 }))
+    let tieBreak = 0
+    for (const item of items) {
+      let bin = bins[0]
+      for (const b of bins) {
+        if (b.load < bin.load || (b.load === bin.load && b.pages.length < bin.pages.length)) bin = b
+      }
+      // Same load and page count on several bins: rotate instead of piling
+      // every tied page into bins[0].
+      const tied = bins.filter((b) => b.load === bin.load && b.pages.length === bin.pages.length)
+      if (tied.length > 1) bin = tied[tieBreak++ % tied.length]
+      bin.pages.push(item)
+      bin.load += item.cost
+    }
+    pageAssignment = bins.map((b) =>
+      b.pages.sort((x, y) => x.index - y.index).map((x) => x.page)
+    )
+    log(
+      `shards balanced by ${measuredCosts ? 'measured page cost' : 'page size'}: ${pageAssignment.map((p) => p.length).join('/')} pages`
+    )
+  } else if (limit === 0) {
+    log('shards: round-robin (no measured cost data yet)')
   }
-  pageAssignment = bins.map((b) =>
-    b.pages.sort((x, y) => x.index - y.index).map((x) => x.page)
-  )
 }
 const workRoot = path.join(
   process.env.VITEPRESS_FAST_TMP || path.join(cwd, '.build-tmp'),
@@ -95,7 +123,7 @@ if (pageAssignment) {
   pageAssignment.forEach((pages, i) =>
     fs.writeFileSync(path.join(workRoot, `pages-${i}.json`), JSON.stringify(pages))
   )
-  log(`shards balanced by page size: ${pageAssignment.map((p) => p.length).join('/')} pages`)
+  log(`shard assignment written: ${pageAssignment.map((p) => p.length).join('/')} pages per shard`)
 }
 // When the temp tree lives on another drive, the SSR app cannot resolve the
 // site's packages by walking up. Link node_modules next to the work root.
@@ -561,6 +589,25 @@ try {
   if (publicPromise) await publicPromise
   if (indexPromise) await indexPromise
   log('all shards done')
+  if (limit === 0) {
+    // Union the workers' per-page timings into the package cache so the next
+    // build can balance shards by measured cost. Prune to the current page
+    // set so the file stays small as pages come and go.
+    const costs = {}
+    for (const dir of shardDirs) {
+      try {
+        Object.assign(costs, JSON.parse(fs.readFileSync(path.join(dir, 'page-costs.json'), 'utf8')))
+      } catch {}
+    }
+    if (Object.keys(costs).length) {
+      try {
+        const prune = {}
+        for (const page of pagesAll) if (costs[page]) prune[page] = costs[page]
+        fs.mkdirSync(path.join(here, 'cache'), { recursive: true })
+        fs.writeFileSync(path.join(here, 'cache', 'page-costs.json'), JSON.stringify(prune))
+      } catch {}
+    }
+  }
   if (!noMerge) {
     finalizeMerge(shardDirs, mergeState, log)
   }
