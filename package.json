@@ -1,0 +1,67 @@
+{
+  "name": "vitepress-fast",
+  "version": "0.1.0",
+  "description": "Faster VitePress builds, pages generated in parallel.",
+  "author": "xdunli",
+  "type": "module",
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./cli": "./cli.mjs",
+    "./serve": "./serve.mjs"
+  },
+  "bin": {
+    "vitepress-fast": "./cli.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "cli.mjs",
+    "serve.mjs",
+    "worker.mjs",
+    "shard-build.mjs",
+    "shard-merge.mjs",
+    "shared-build.mjs",
+    "render-worker.mjs",
+    "search-index-build.mjs",
+    "search-precompute.mjs",
+    "verify-shard.mjs",
+    "list-code-pages.mjs",
+    "lib/",
+    "assets/",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "vitepress": "^1.6.4 || ^2.0.0-alpha.0",
+    "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "highlight.js": {
+      "optional": true
+    }
+  },
+  "dependencies": {},
+  "keywords": [
+    "vitepress",
+    "vite",
+    "documentation",
+    "static-site-generator",
+    "ssg",
+    "build",
+    "performance",
+    "parallel"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xdunli/vitepress-fast.git"
+  },
+  "homepage": "https://github.com/xdunli/vitepress-fast",
+  "bugs": {
+    "url": "https://github.com/xdunli/vitepress-fast/issues"
+  },
+  "license": "MIT"
+}
