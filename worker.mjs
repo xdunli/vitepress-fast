@@ -245,6 +245,22 @@ await build(root, {
       fast,
       profile
     })
+    // Map this shard's pages to their output HTML names so every page gets
+    // a measured cost, whichever form the render context arrives in.
+    const pageByHtml = new Map()
+    const knownPages = new Set()
+    // VitePress resolves rewrites into cfg.rewrites.map (source -> output) and
+    // cfg.rewrites.inv (output -> source). Use those resolved mappings directly
+    // instead of re-parsing the raw :param patterns.
+    const rewrittenHtml = (page) => {
+      const out = cfg.rewrites?.map?.[page] || page
+      return String(out).replace(/\.md$/, '.html')
+    }
+    for (const p of cfg.pages) {
+      const norm = String(p).replace(/\\/g, '/')
+      knownPages.add(norm)
+      pageByHtml.set(rewrittenHtml(norm), norm)
+    }
     // transformHtml is called once per rendered page, in render order, so the
     // gap between two consecutive calls is that page's cost. (Pairing it with
     // transformPageData does not work: the data transforms all run in an
@@ -259,12 +275,27 @@ await build(root, {
           const now = Number(process.hrtime.bigint()) / 1e6
           // Prefer the page id from the render context; fall back to the
           // output path (<outDir>/<page>.html) when it is absent.
+          // VitePress render context may report a path relative to a
+          // different base (e.g. missing a nested directory prefix), so only
+          // trust it when it matches a page we were actually assigned.
           let page = typeof ctx?.page === 'string' ? ctx.page : ''
-          if (!page) {
+          if (!page || !knownPages.has(page)) {
             const rel = String(htmlFileName).replace(/\\/g, '/')
-            const prefix = String(outDir).replace(/\\/g, '/') + '/'
-            page = rel.startsWith(prefix) ? rel.slice(prefix.length) : rel
-            page = page.replace(/\.html$/, '.md')
+            page = pageByHtml.get(rel) || ''
+            if (!page) {
+              // htmlFileName is <outDir>/<page>.html; match by suffix when the
+              // outDir prefix does not line up exactly.
+              for (const [htmlName, p] of pageByHtml) {
+                if (rel.endsWith('/' + htmlName) || rel === htmlName) { page = p; break }
+              }
+            }
+            // Last resort: use inverse rewrites directly. Extract the
+            // relative .md path from the absolute HTML file name.
+            if (!page) {
+              const idx = rel.lastIndexOf('/dist/')
+              const md = (idx >= 0 ? rel.slice(idx + 6) : rel).replace(/\.html$/, '.md')
+              page = cfg.rewrites?.inv?.[md] || md
+            }
           }
           // First page of the shard: no previous arrival to diff against,
           // so use its own assembly time as a lower bound.
