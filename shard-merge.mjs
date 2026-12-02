@@ -16,7 +16,10 @@ function walk(dir, base = dir, out = []) {
  * with the remaining shards' rendering instead of running afterwards.
  */
 export function createMergeState(finalOut) {
-  fs.rmSync(finalOut, { recursive: true, force: true })
+  // Windows file locking (antivirus, indexers, a concurrent build) can make
+  // the recursive delete fail transiently; retry instead of aborting the
+  // whole build.
+  fs.rmSync(finalOut, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 })
   fs.mkdirSync(finalOut, { recursive: true })
   return { finalOut, seen: new Set(), metadataFiles: [], skipped: 0 }
 }
