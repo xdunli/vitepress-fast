@@ -146,11 +146,19 @@ async function collectDocs(pages) {
   const renderPage = async (src, env) =>
     typeof md.renderAsync === 'function' ? md.renderAsync(src, env) : md.render(src, env)
 
+  // Read all source files in parallel; render sequentially since the
+  // Markdown renderer may hold per-call state.
+  const raws = await Promise.all(
+    pages.map(async (page) => {
+      const file = path.join(srcDir, page)
+      if (!fs.existsSync(file)) return null
+      const raw = await fs.promises.readFile(file, 'utf8')
+      return { page, raw: processIncludes(raw, file), file }
+    })
+  )
   const docs = []
-  for (const page of pages) {
-    const file = path.join(srcDir, page)
-    if (!fs.existsSync(file)) continue
-    const raw = processIncludes(fs.readFileSync(file, 'utf8'), file)
+  for (const { page, raw, file } of raws) {
+    if (!raw) continue
     const locale = localeFor(page)
     const env = {
       path: file,
