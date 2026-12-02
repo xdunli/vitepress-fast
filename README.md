@@ -1,0 +1,434 @@
+<div align="center">
+
+<img src="assets/logo.svg" width="150" alt="vitepress-fast logo">
+
+# vitepress-fast
+
+**Faster VitePress builds, pages generated in parallel.**
+
+<a href="./README.zh-CN.md">简体中文</a> · **English**
+
+VitePress renders a whole documentation site in one Node process. `vitepress-fast` splits page rendering across worker processes, keeps one complete search index, and merges the result into an ordinary `dist/`. Your Markdown, theme and config are not touched.
+
+[![npm](https://img.shields.io/npm/v/vitepress-fast?style=for-the-badge&color=CB3837&labelColor=000000&logo=npm&logoColor=white)](https://www.npmjs.com/package/vitepress-fast)
+![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=node.js&logoColor=white&labelColor=000000)
+![VitePress](https://img.shields.io/badge/VitePress-1.6-5C73E7?style=for-the-badge&logo=vite&logoColor=white&labelColor=000000)
+![License](https://img.shields.io/badge/License-MIT-3DA639?style=for-the-badge&labelColor=000000)
+
+</div>
+
+| Reference site | Pages | Cold build |
+| --- | ---: | ---: |
+| Stock VitePress | 1300+ | 330 s |
+| **vitepress-fast** | 1300+ | **62–89 s** |
+
+Every run starts from an empty cache and a clean output directory, the same way a CI job does.
+
+## Contents
+
+- [Why it is fast](#why-it-is-fast)
+- [Install](#install)
+- [Measured results](#measured-results)
+- [Compatibility](#compatibility)
+- [Usage](#usage)
+- [Syntax highlighting](#syntax-highlighting)
+- [Transform cache](#transform-cache)
+- [How sharding works](#how-sharding-works)
+- [How many workers](#how-many-workers)
+- [The search index](#the-search-index)
+- [What stays the same](#what-stays-the-same)
+- [Verifying a build](#verifying-a-build)
+- [FAQ](#faq)
+- [Programmatic use](#programmatic-use)
+- [License](#license)
+
+## Why it is fast
+
+<img src="assets/architecture.svg" alt="Stock VitePress runs every step on one core; vitepress-fast runs page rendering in four workers and merges their output" width="880">
+
+A stock build spends most of its time in one place: rendering pages. Bundling the client and server is expensive but fixed, and it happens once. Page rendering scales with the number of pages, and that is what the shards divide.
+
+The build therefore runs in three phases:
+
+1. **Setup (once)** — resolve the site config, make sure the search index exists.
+2. **Fan-out** — N worker processes each bundle the app shell and render their own slice of the page list.
+3. **Merge** — hard-link every file into one `dist/`, union the page hashes, rewrite the metadata chunk.
+
+The merge is measured in seconds because it moves directory entries, not file contents.
+
+## Install
+
+```bash
+npm install -D vitepress-fast
+```
+
+Point a script at the CLI:
+
+```json
+{
+  "scripts": {
+    "docs:build": "vitepress-fast",
+    "docs:build:raw": "vitepress build docs"
+  }
+}
+```
+
+The CLI looks for the site in `./docs` and reads `vitepress` from the project, so it always uses the version you already have. Use `--root <dir>` if your site lives elsewhere.
+
+> **Requirements:** Node 18+ (Node 20+ for VitePress 2), VitePress 1.6.x or 2.0.0-alpha, Vite 5–8. Works on Windows, macOS and Linux.
+
+## Measured results
+
+<img src="assets/timings.svg" alt="Cold build times: 330 seconds for stock VitePress, 294 for single-process vitepress-fast, 84 with four workers and Shiki, 62 to 89 with four workers and highlight.js" width="880">
+
+| Configuration | Cold build | Speed-up |
+| --- | ---: | ---: |
+| Stock VitePress, one process | 330 s | 1× |
+| `--no-shard` (parallel client/server) | 294 s | 1.1× |
+| **4 workers, Shiki (default)** | **84 s** | **3.9×** |
+| **4 workers, highlight.js** | **62–89 s** | **3.7–5.3×** |
+
+Default configuration, repeated clean builds on the same 8-core / 24 GB machine:
+
+- Idle machine: 62–67 s
+- Normal desktop load: 72–78 s
+- Machine saturated by other CPU-heavy programs: 85–97 s
+
+On a slower shared runner the same site took about 830 s with a stock build; the sharded build lands far below that whenever the machine is not already saturated.
+
+`--no-highlight` is not meaningfully faster than `--hljs`: the bottleneck is Vue SSR and Markdown processing across 1300+ pages, not tokenising code. Only Shiki adds a measurable ~20 s on top.
+
+The first cold build derives the search index from the rendered Markdown HTML instead of rendering every page a second time. Paired runs, full site, 4 workers, cold index each time:
+
+| Round | HTML-derived index | Separate precompute |
+| --- | ---: | ---: |
+| 1 | 73 s | 76 s |
+| 2 | 75 s | 78 s |
+| Worker CPU sum | 260+ s | 290+ s |
+
+Both modes produce identical HTML (`bodyDiff 0`, `codeBlockDiff 0`). The HTML-derived path removes the separate render (~20 s CPU) and the 10 MB index injection into every worker; the resulting index has the same document counts (6000+ root / 5000+ en sections).
+
+Post-build overhead is now under a second: the latest full run took 77 s end-to-end vs 76 s for the shards. The shard merge is incremental (each shard is linked as it finishes), the transform-cache parts are merged per shard, and the ~1.6 GB temp tree is deleted by a detached process.
+
+### App-shell cost
+
+A shell-dominated build (20 pages) shows the floor directly:
+
+| Workers | Wall | Worker CPU sum |
+| --- | ---: | ---: |
+| 1 | 19 s | 26 s |
+| 2 | 22 s | 59 s |
+| 4 | 31 s | 134 s |
+
+Each shard rebuilds the app/theme shell: more workers mean more total CPU and a slower shell phase, not a faster one. On the full site the shell costs ~33 s CPU per shard.
+
+Sharing it is blocked by Rollup's chunk bindings. A prototype built the shell alone (`minifyInternalExports: false`) and one page with the shell externalized:
+
+- the shell builds in **15 s** (60 chunks, 1000+ modules, 370+ exports);
+- a page builds in **0.37 s** and its imports are rewritten through a binding→chunk map to the shell theme chunk: `import { openBlock, createElementBlock } from "./shell/theme.<hash>.js"`;
+- a batch of 400 pages externalized took **22 s** (0.05 s/page).
+
+The shell must be built in the same Rollup build as the pages, so ~33 s is the floor; only a two-phase pipeline could overlap it.
+
+A full externalized pipeline (client shell once + per-shard page chunks + SSR + render/merge) is available behind `--externalize` (env alias `VITEPRESS_FAST_EXTERNALIZED=1`). It produces identical HTML (`bodyDiff 0`, `codeBlockDiff 0`, `missingRefs 0`) at **130 s vs 76 s** for the default on the reference site: the shell and the all-page SSR build are serial there, while the default shards both client and server bundles in parallel.
+
+## Compatibility
+
+| VitePress | Bundler | Status |
+| --- | --- | --- |
+| 1.6.x | Vite 5 / 6 (Rollup) | fully supported |
+| 2.0.0-alpha.x | Vite 8 (Rolldown) | supported, verified end-to-end |
+
+The sharding pipeline is identical on both. Rolldown rejects Rollup-only options, so `fastChunks`, `rollupCache` and the cross-build transform cache are skipped automatically on 2.x; each shard's bundle builds faster there. The Shiki cache is keyed by the resolved VitePress and Shiki versions, so a 1.x cache is never served to 2.x, or the reverse.
+
+VitePress 2 is still alpha. Sites whose theme imports APIs removed in 2.x (for example `useSidebar` from `vitepress/theme`) need a small compatibility shim in the site itself; that is independent of this package.
+
+Measured on the reference site (1300+ pages, 8 logical cores / 24 GB):
+
+| | Stock | 4 workers |
+| --- | ---: | ---: |
+| VitePress 1.6.4, Shiki | 330 s | 62–89 s |
+| VitePress 2.0.0-alpha.21, Shiki | 311 s | 89–103 s |
+
+The 2.x renderer is asynchronous and its Shiki integration is slower per page, so absolute times are higher; the speed-up still holds. On 2.x the remaining fixed cost is the per-shard Rolldown bundle, which is now roughly half of the wall clock.
+
+### VitePress 2 (alpha)
+
+| Configuration | Cold build | Speed-up |
+| --- | ---: | ---: |
+| Stock VitePress 2.0.0-alpha.21 | 311 s | 1× |
+| **4 workers, Shiki (default)** | **89–103 s** | **3.0–3.5×** |
+| 4 workers, highlight.js | 111 s | 2.8× |
+
+`--hljs` is not automatically faster on 2.x: whether highlight.js or Shiki 4 wins depends on the languages a site actually uses.
+
+## Usage
+
+```bash
+vitepress-fast [options]
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--root <dir>` | `./docs` | VitePress site root (the directory containing `.vitepress`) |
+| `--workers <n>` | auto | Number of shard processes |
+| `--hljs` | off | Render code with highlight.js instead of Shiki |
+| `--no-highlight` | off | Escape fenced code as plain text |
+| `--no-shard` | off | Single-process path with parallel client/server bundling |
+| `--save-shiki-cache` | off | Persist rendered Shiki blocks for later builds |
+| `--cache-transforms` / `--no-cache-transforms` | on | Cache Markdown→Vue transforms between builds (see [Transform cache](#transform-cache)) |
+| `--shared` | off | Experimental: bundle once and render shards from it |
+| `--externalize` | off | Experimental: client shell once + per-shard page chunks + SSR (implies `--shared`) |
+| `--no-treeshake` | off | Skip Rollup tree-shaking (faster shell bundle; may enlarge JS on some sites) |
+| `--concurrency <n>` | VitePress default | SSR render concurrency |
+| `--profile` | off | Print per-hook timings |
+| `--limit <n>` | `0` | Build only the first N pages (smoke tests) |
+| `--keep` | off | Keep the per-shard directories |
+| `--no-merge` | off | Stop after the shards finish |
+| `--search-index <file>` | — | Reuse a specific search index file |
+| `--out-dir <dir>` | site config | Write the merged result somewhere else (A/B comparisons) |
+| `--snapshot` | off | Local snapshot restore/save |
+| `--force` | off | Ignore an existing snapshot |
+
+Environment variables:
+
+| Variable | Effect |
+| --- | --- |
+| `VITEPRESS_FAST_WORKERS` | Worker count when `--workers` is absent |
+| `VITEPRESS_FAST_DEBUG` | Print cache hit/miss counters and hook details |
+| `VITEPRESS_FAST_SHIKI_CACHE_SAVE=1` | Same as `--save-shiki-cache` |
+| `VITEPRESS_FAST_SHIKI_CACHE_OUT` | Where a worker writes its cache part (internal) |
+| `VITEPRESS_FAST_TMP` | Directory for shard temp trees (default `<cwd>/.build-tmp`) |
+| `VITEPRESS_FAST_SERIAL_INDEX=1` | Serialize the precompute fallback (only with `PRECOMPUTE_INDEX`) |
+| `VITEPRESS_FAST_PRECOMPUTE_INDEX=1` | Use the old render-based search precompute instead of deriving it from the rendered HTML |
+| `VITEPRESS_FAST_EXTERNALIZED=1` | Alias for `--externalize` |
+| `VITEPRESS_FAST_BALANCE=1` | Balance shards by page size (off) |
+
+## Syntax highlighting
+
+**The default is VitePress' own Shiki output, untouched.** VitePress creates a Shiki highlighter in `resolveConfig` with `github-light` / `github-dark` themes and a set of `@shikijs/transformers` (notation diff, focus, highlight, error levels). `vitepress-fast` leaves that path exactly as it is, so the generated code blocks are byte-identical to a stock build, including `[!code focus]` and `[!code ++]` line effects.
+
+<img src="assets/highlight-modes.svg" alt="Three highlighting modes: Shiki by default, highlight.js with --hljs, and plain text with --no-highlight" width="880">
+
+| Mode | Flag | Output | When to use |
+| --- | --- | --- | --- |
+| Shiki | *(default)* | `class="shiki ... vp-code"`, `--shiki-light/dark` variables | Always, unless you need the last few seconds |
+| highlight.js | `--hljs` | `class="hljs-*"` spans, global CSS file | Large sites where build time matters more than the exact palette |
+| Plain | `--no-highlight` | `<pre><code class="language-*">` | Constrained CI, or sites with no code samples |
+
+`--hljs` requires `highlight.js` to be installed in the project:
+
+```bash
+npm install -D highlight.js
+```
+
+It removes the `[!code ...]` marker comments correctly (they never leak into the output) but cannot reproduce line-level focus/diff styling, because that is a Shiki transformer feature.
+
+Shiki is the slow part of a large build: tokenising every fence through TextMate grammars costs roughly 20 seconds on the reference site. If your snippets change rarely, `--save-shiki-cache` records the rendered HTML in `cache/shiki-cache.json.gz` and later builds reuse it:
+
+```bash
+vitepress-fast --save-shiki-cache   # authoring run, refreshes the cache
+vitepress-fast                      # normal run, reads the cache
+```
+
+The cache is keyed by `(code, language, attributes, VitePress version, Shiki version, theme)`, so editing a snippet simply misses. Delete the file to start over.
+
+## Transform cache
+
+VitePress transforms every Markdown page into a Vue SFC twice per shard: once for the client bundle and once for the server bundle. The transform cache keeps that result keyed by `(page path, source, config fingerprint, highlighter)`:
+
+- the server build reuses the client build's Markdown/Vue output **in the same process**, so even a cold build skips half of the page transforms;
+- later builds reuse the gzipped file in `cache/transform-cache.json.gz`, so a warm build skips them entirely.
+
+Each shard writes its own cache part and the parts are merged as each shard exits, so four workers never clobber a single file and the gzip work overlaps with rendering. The fingerprint includes the highlighter mode, so switching `--shiki` / `--hljs` / `--no-highlight` can never serve stale HTML.
+
+Measured on a 400-page subset with one worker:
+
+| Cache | Cold build |
+| --- | ---: |
+| off (`--no-cache-transforms`) | 157 s |
+| on, empty file | 86 s |
+| on, warm file | 49 s |
+
+On the full site with four workers, a warm cache cuts about a third of the CPU per shard (66–77 s vs 102–116 s); a cold cache saves a smaller amount by reusing the client build's transforms in the server build. The output is byte-identical with and without the cache (`bodyDiff 0`, `codeBlockDiff 0`).
+
+In CI, restore `node_modules/vitepress-fast/cache/transform-cache.json.gz` between runs to get the warm behaviour; it is keyed by the site's Git HEAD and config, so a stale cache is ignored rather than reused incorrectly.
+
+Disable it with `--no-cache-transforms` when debugging a transform.
+
+## How sharding works
+
+1. `shard-build.mjs` resolves the site config once and reads the full page list.
+2. Pages are assigned round-robin: worker `i` renders every page where `index % workers === i`. Round-robin keeps locales and sections evenly spread; no worker gets all the heavy pages.
+3. Each worker calls VitePress' own `build()` with a filtered `pages` array. It bundles the client and server for its subset and writes to its own directory.
+4. The search index is produced once for the whole site (see below) and injected into every worker, so search covers all pages even though no worker sees all pages.
+5. `shard-merge.mjs` hard-links the shard trees into `dist/`, unions `hashmap.json`, and rewrites the metadata chunk so client-side navigation can resolve every page.
+6. Shard directories are deleted in a detached process after the timer stops, so cleanup never shows up in the measured build time.
+
+Dead-link checking is disabled in sharded mode, because a worker only knows its own pages and would report every cross-shard link as broken. Run `vitepress build` (or `--no-shard`) when you want full link validation.
+
+Public files are linked into `dist/` once, in the parent, while the workers render; the shards themselves do not copy or link `public/`.
+
+## How many workers
+
+The worker count is derived from the machine, not hard-coded:
+
+```
+workers = clamp( floor(logical cores / 2), 1, 6 )
+workers = min(workers, floor(total RAM in GB / 3))   # VitePress 1.x
+workers = min(workers, floor(total RAM in GB / 4))   # VitePress 2.x
+```
+
+Half the cores are left for the parent process, the merge, the OS and whatever else is running. The cap of 6 exists because each shard is a full Node process that re-bundles the app shell; past a certain point the fixed per-shard cost dominates. Measured on 8 cores: 4 workers was the fastest, 5 was slower.
+
+| Machine | Auto workers |
+| --- | ---: |
+| 2 cores / 8 GB | 1 |
+| 4 cores / 16 GB | 2 |
+| 8 cores / 24 GB | 4 |
+| 16 cores / 32 GB | 6 |
+
+Override order: `--workers N` > `VITEPRESS_FAST_WORKERS` > auto. The startup log always says where the number came from:
+
+```
+[vitepress-fast] sharded build: 4 workers — auto: 8 cores, 24 GB RAM, highlight shiki (default)
+```
+
+On a 2-core CI container the build degrades to the single-process path automatically; there is nothing to configure.
+
+## The search index
+
+A shard only sees its own pages, so it cannot build a complete local-search index. Instead:
+
+- Every page is already rendered to Markdown HTML while the shard bundles it. A separate process builds the index from those captures **while the workers are still bundling SSR data and rendering**, so the index build is off the critical path.
+- The client bundle is built with a tiny placeholder (one key per locale); after the shards finish, the real index replaces those `@localSearchIndex*` chunks in `dist/` and is saved to `cache/search-index.json`.
+- A SHA-256 fingerprint of every `.md` file is stored in `cache/search-index.meta.json`. Later builds reuse the packaged index while the Markdown is unchanged.
+- If anything changed, the index is rebuilt from the new rendered HTML. It is always complete, so search never returns partial results.
+
+`VITEPRESS_FAST_PRECOMPUTE_INDEX=1` falls back to the older render-based precompute (useful for comparison); add `VITEPRESS_FAST_SERIAL_INDEX=1` to make that fallback generate the index before the workers start.
+
+The index file is a cache, not a shipped artifact: `npm pack` excludes `cache/`, and a fresh install simply generates it on first use.
+
+## What stays the same
+
+- **Page content.** Rendered body text is identical to a stock build. In the default Shiki mode, the `<pre>` blocks are byte-identical too.
+- **Search.** One index covering every page and locale, same fields and same results.
+- **Navigation.** `hashmap.json` contains every page, so client-side routing works across shard boundaries.
+- **Assets.** Every `src`/`href` that points into `assets/` resolves; public files are hard-linked, not copied.
+- **Markdown and theme.** No source file is rewritten. The plugin only changes build-time behavior.
+
+## Verifying a build
+
+The repository ships a checker that compares a built `dist/` against a reference build:
+
+```bash
+# 1. reference: stock build, then move the result aside
+npx vitepress build docs
+mv docs/.vitepress/dist .reference
+
+# 2. the build you want to check
+npx vitepress-fast
+
+# 3. compare
+node node_modules/vitepress-fast/verify-shard.mjs \
+  --out docs/.vitepress/dist \
+  --baseline .reference
+```
+
+It reports:
+
+| Check | Meaning |
+| --- | --- |
+| `html`, `pages` | Output file count and `hashmap.json` entry count |
+| `bodyDiff` | Pages whose visible text differs from the reference |
+| `codeBlockDiff` | Pages whose `<pre>` markup differs |
+| `missingRefs` | HTML asset references with no file behind them |
+| `searchChunks` | Size of the per-locale search chunks |
+| `pagesWithShiki` / `pagesWithHljs` | Which highlighter actually produced the markup |
+
+On the reference site: 1300+ HTML files, 1300+ pages, 0 text diffs, 0 code-block diffs, 66000+ asset references and 0 missing.
+
+### Looking at a build
+
+The package includes a tiny dependency-free static server, so you can inspect a build without installing anything:
+
+```bash
+npx vitepress-fast serve --dir docs/.vitepress/dist --port 4173
+```
+
+To compare two highlighters side by side, build them into separate directories and serve both:
+
+```bash
+npx vitepress-fast --out-dir .compare/shiki
+npx vitepress-fast --hljs --out-dir .compare/hljs
+npx vitepress-fast serve --dir .compare/shiki --port 4173
+npx vitepress-fast serve --dir .compare/hljs --port 4174
+```
+
+`list-code-pages.mjs` prints every page that contains fenced code, which is handy for spot-checking:
+
+```bash
+node node_modules/vitepress-fast/list-code-pages.mjs --root docs --out code-pages.txt
+node node_modules/vitepress-fast/list-code-pages.mjs --root docs --json
+```
+
+The JSON form adds block counts, languages and `[!code ...]` marker counts per page.
+
+## FAQ
+
+**Do I have to change my VitePress config?**
+No. The CLI resolves your existing config and applies its hooks after resolution. If you prefer the plugin form, see [Programmatic use](#programmatic-use).
+
+**Does it work with locales, `base`, `cleanUrls` and `rewrites`?**
+Yes. Page splitting uses the resolved page list, and the search index is built from the resolved config, so rewrites and locales are already applied.
+
+**Why is the first build slower than the second?**
+The first build generates the search index and, if you passed `--save-shiki-cache`, fills the Shiki cache. Both are one-time costs.
+
+**Why not one worker per core?**
+Because a shard is a full Node process with its own bundle and V8 heap. Beyond roughly half the cores, memory pressure and garbage collection cost more than the extra parallelism buys.
+
+**Why not VitePress 2 / Rolldown?**
+We do support it — see [Compatibility](#compatibility). Rolldown makes bundling faster, but page rendering is still single-threaded, so the speed-up still comes from sharding. On 2.x each worker's bundle step is faster, which trims the fixed cost that currently limits the worker count.
+
+**Can I use it on a site with a custom `markdown.highlight`?**
+Yes. In Shiki mode the custom function is left alone. `--hljs` replaces it with highlight.js; `--no-highlight` replaces it with an escape-only function.
+
+**Does the output work with any static host?**
+Yes. The result is a normal VitePress `dist/` — same files, same routing, same assets.
+
+## Programmatic use
+
+The CLI is the supported path, but the plugin can be registered directly:
+
+```ts
+// docs/.vitepress/config.mts
+import { defineConfig } from 'vitepress'
+import { vitepressFast } from 'vitepress-fast'
+
+export default defineConfig({
+  vite: {
+    plugins: [vitepressFast()]
+  }
+})
+```
+
+Options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `highlight` | `'shiki'` | `'shiki'`, `'hljs'` or `'none'` |
+| `fastChunks` | `true` | Faster manual-chunks graph traversal |
+| `noCompressedSize` | `true` | Skip gzip size reporting |
+| `fastGit` | `true` | One `git log` call for all `lastUpdated` values |
+| `shikiCache` | `true` | In-memory + optional file cache for Shiki output |
+| `saveShikiCache` | `false` | Write the Shiki cache to disk |
+| `hardlinkPublic` | `true` | Hard-link `public/` instead of copying |
+| `cacheTransforms` | `true` | Reuse Vite transform results between builds |
+| `concurrency` | `0` | `buildConcurrency` override |
+
+For a sharded build from your own script, call `applyToSiteConfig(siteConfig, options)` inside `onAfterConfigResolve`, or just spawn the CLI.
+
+## License
+
+[MIT](LICENSE)

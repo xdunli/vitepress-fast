@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 560" width="1180" height="560" role="img" aria-label="Three highlighting modes: Shiki default, highlight.js, and no highlighting">
+  <style>
+    .bg { fill: #0d1117; }
+    .panel { fill: #161b22; stroke: #30363d; stroke-width: 1.5; }
+    .h { font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; fill: #e6edf3; font-size: 20px; font-weight: 600; }
+    .sub { font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; fill: #8b949e; font-size: 13px; }
+    .tag { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+    .gutter { fill: #484f58; }
+    .plain { fill: #c9d1d9; }
+    .kw1 { fill: #ff7b72; }
+    .fn1 { fill: #d2a8ff; }
+    .str1 { fill: #a5d6ff; }
+    .cm1 { fill: #8b949e; }
+    .kw2 { fill: #f92672; }
+    .fn2 { fill: #66d9ef; }
+    .str2 { fill: #e6db74; }
+    .cm2 { fill: #75715e; }
+    .plainDim { fill: #6e7681; }
+    .linebg { fill: #1f6feb; opacity: .14; }
+  </style>
+
+  <rect class="bg" x="0" y="0" width="1180" height="560" rx="16"/>
+
+  <!-- Panel 1: Shiki -->
+  <rect class="panel" x="24" y="24" width="360" height="512" rx="12"/>
+  <text class="h" x="48" y="62">Shiki</text>
+  <text class="sub" x="48" y="84">default — VitePress built-in, untouched</text>
+  <rect x="48" y="102" width="86" height="24" rx="12" fill="#132033" stroke="#1f6feb"/>
+  <text class="tag" x="91" y="118" text-anchor="middle" fill="#79c0ff">default</text>
+
+  <rect x="48" y="146" width="312" height="216" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <rect class="linebg" x="48" y="212" width="312" height="22"/>
+  <text class="code gutter" x="64" y="172">1</text>
+  <text class="code kw1" x="86" y="172">export function </text>
+  <text class="code fn1" x="214" y="172">greet</text>
+  <text class="code plain" x="254" y="172">(name) {</text>
+  <text class="code gutter" x="64" y="194">2</text>
+  <text class="code cm1" x="86" y="194">// say hello</text>
+  <text class="code gutter" x="64" y="216">3</text>
+  <text class="code kw1" x="86" y="216">return </text>
+  <text class="code str1" x="138" y="216">`Hello, </text>
+  <text class="code plain" x="196" y="216">${name}</text>
+  <text class="code str1" x="248" y="216">`</text>
+  <text class="code gutter" x="64" y="238">4</text>
+  <text class="code plain" x="86" y="238">}</text>
+
+  <text class="sub" x="48" y="392">github-light / github-dark</text>
+  <text class="sub" x="48" y="414">line-level [!code] effects work</text>
+  <text class="sub" x="48" y="436">slowest of the three</text>
+  <text class="tag" x="48" y="480" fill="#7ee787">--shiki is the default</text>
+
+  <!-- Panel 2: highlight.js -->
+  <rect class="panel" x="404" y="24" width="360" height="512" rx="12"/>
+  <text class="h" x="428" y="62">highlight.js</text>
+  <text class="sub" x="428" y="84">opt-in — much cheaper to run</text>
+  <rect x="428" y="102" width="62" height="24" rx="12" fill="#13251b" stroke="#2ea043"/>
+  <text class="tag" x="459" y="118" text-anchor="middle" fill="#7ee787">--hljs</text>
+
+  <rect x="428" y="146" width="312" height="216" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text class="code gutter" x="444" y="172">1</text>
+  <text class="code kw2" x="466" y="172">export function </text>
+  <text class="code fn2" x="594" y="172">greet</text>
+  <text class="code plain" x="634" y="172">(name) {</text>
+  <text class="code gutter" x="444" y="194">2</text>
+  <text class="code cm2" x="466" y="194">// say hello</text>
+  <text class="code gutter" x="444" y="216">3</text>
+  <text class="code kw2" x="466" y="216">return </text>
+  <text class="code str2" x="518" y="216">`Hello, </text>
+  <text class="code plain" x="576" y="216">${name}</text>
+  <text class="code str2" x="628" y="216">`</text>
+  <text class="code gutter" x="444" y="238">4</text>
+  <text class="code plain" x="466" y="238">}</text>
+
+  <text class="sub" x="428" y="392">GitHub-like light / dark themes</text>
+  <text class="sub" x="428" y="414">no line-level [!code] effects</text>
+  <text class="sub" x="428" y="436">identical body text</text>
+  <text class="tag" x="428" y="480" fill="#7ee787">fastest coloured mode</text>
+
+  <!-- Panel 3: none -->
+  <rect class="panel" x="784" y="24" width="372" height="512" rx="12"/>
+  <text class="h" x="808" y="62">Plain text</text>
+  <text class="sub" x="808" y="84">opt-in — for maximum speed</text>
+  <rect x="808" y="102" width="118" height="24" rx="12" fill="#21262d" stroke="#30363d"/>
+  <text class="tag" x="867" y="118" text-anchor="middle" fill="#c9d1d9">--no-highlight</text>
+
+  <rect x="808" y="146" width="324" height="216" rx="8" fill="#0d1117" stroke="#30363d"/>
+  <text class="code gutter" x="824" y="172">1</text>
+  <text class="code plainDim" x="846" y="172">export function greet(name) {</text>
+  <text class="code gutter" x="824" y="194">2</text>
+  <text class="code plainDim" x="846" y="194">  // say hello</text>
+  <text class="code gutter" x="824" y="216">3</text>
+  <text class="code plainDim" x="846" y="216">  return `Hello, ${name}`</text>
+  <text class="code gutter" x="824" y="238">4</text>
+  <text class="code plainDim" x="846" y="238">}</text>
+
+  <text class="sub" x="808" y="392">escaped, no token colours</text>
+  <text class="sub" x="808" y="414">no highlighter payload</text>
+  <text class="sub" x="808" y="436">not usually worth it</text>
+  <text class="tag" x="808" y="480" fill="#f0883e">only for constrained CI</text>
+
+  <text class="sub" x="48" y="536">Same Markdown, same page text. Only the markup around each token changes.</text>
+</svg>

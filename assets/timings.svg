@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 520" width="1180" height="520" role="img" aria-label="Cold build wall clock: stock VitePress versus vitepress-fast configurations">
+  <style>
+    .bg { fill: #0d1117; }
+    .panel { fill: #161b22; stroke: #30363d; }
+    .h { font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; fill: #e6edf3; font-size: 20px; font-weight: 600; }
+    .label { font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; fill: #c9d1d9; font-size: 14px; }
+    .muted { font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif; fill: #8b949e; font-size: 12px; }
+    .num { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #e6edf3; font-size: 14px; font-weight: 600; }
+    .bar-stock { fill: #6e7681; }
+    .bar-single { fill: #8b949e; }
+    .bar-shiki { fill: #1f6feb; }
+    .bar-hljs { fill: #2ea043; }
+    .grid { stroke: #21262d; stroke-width: 1; }
+    .target { stroke: #f0883e; stroke-width: 2; stroke-dasharray: 6 6; }
+    .whisker { stroke: #7ee787; stroke-width: 2; }
+  </style>
+
+  <rect class="bg" x="0" y="0" width="1180" height="520" rx="16"/>
+  <rect class="panel" x="24" y="24" width="1132" height="472" rx="12"/>
+
+  <text class="h" x="56" y="66">Cold build wall clock — full site, empty cache</text>
+  <text class="muted" x="56" y="90">Reference site: 1,372 Markdown pages, 8 logical cores, 24 GB RAM. Every run starts from a clean checkout.</text>
+
+  <!-- grid -->
+  <g class="grid">
+    <line x1="320" y1="120" x2="320" y2="430"/>
+    <line x1="526" y1="120" x2="526" y2="430"/>
+    <line x1="732" y1="120" x2="732" y2="430"/>
+    <line x1="938" y1="120" x2="938" y2="430"/>
+  </g>
+  <text class="muted" x="320" y="450" text-anchor="middle">0 s</text>
+  <text class="muted" x="526" y="450" text-anchor="middle">90 s</text>
+  <text class="muted" x="732" y="450" text-anchor="middle">180 s</text>
+  <text class="muted" x="938" y="450" text-anchor="middle">270 s</text>
+
+  <!-- rows -->
+  <text class="label" x="56" y="156">Stock VitePress</text>
+  <text class="muted" x="56" y="174">one process, Shiki</text>
+  <rect class="bar-stock" x="320" y="140" width="770" height="30" rx="5"/>
+  <text class="num" x="1102" y="161">330 s</text>
+
+  <text class="label" x="56" y="226">vitepress-fast --no-shard</text>
+  <text class="muted" x="56" y="244">parallel client/server, Shiki</text>
+  <rect class="bar-single" x="320" y="210" width="686" height="30" rx="5"/>
+  <text class="num" x="1018" y="231">294 s</text>
+
+  <text class="label" x="56" y="296">4 workers + Shiki</text>
+  <text class="muted" x="56" y="314">default fidelity mode</text>
+  <rect class="bar-shiki" x="320" y="280" width="196" height="30" rx="5"/>
+  <text class="num" x="530" y="301">84 s</text>
+
+  <text class="label" x="56" y="366">4 workers + highlight.js</text>
+  <text class="muted" x="56" y="384">default speed mode</text>
+  <rect class="bar-hljs" x="320" y="350" width="154" height="30" rx="5"/>
+  <line class="whisker" x1="465" y1="340" x2="465" y2="390"/>
+  <line class="whisker" x1="465" y1="340" x2="478" y2="340"/>
+  <line class="whisker" x1="465" y1="390" x2="478" y2="390"/>
+  <text class="num" x="492" y="371">62–89 s</text>
+
+  <!-- target line -->
+  <line class="target" x1="466" y1="112" x2="466" y2="436"/>
+  <text class="muted" x="474" y="132" fill="#f0883e">10× target — 83 s</text>
+
+  <text class="muted" x="56" y="482">Bars are the measured median. The whisker is the observed spread under normal desktop load; the machine was never fully idle.</text>
+</svg>
