@@ -211,7 +211,7 @@ const packagedMeta = path.join(
   vp.isV2 ? 'search-index.v2.meta.json' : 'search-index.meta.json'
 )
 
-function sourceFingerprint(srcDir) {
+async function sourceFingerprint(srcDir) {
   const files = []
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -224,10 +224,14 @@ function sourceFingerprint(srcDir) {
   walk(srcDir)
   files.sort()
   const h = createHash('sha256')
-  for (const f of files) {
-    h.update(path.relative(srcDir, f).replace(/\\/g, '/'))
+  // Read files in parallel: on a large site the sequential readFileSync
+  // loop dominates the fingerprint time. The hash itself is still
+  // sequential so the digest stays deterministic.
+  const contents = await Promise.all(files.map((f) => fs.promises.readFile(f)))
+  for (let i = 0; i < files.length; i++) {
+    h.update(path.relative(srcDir, files[i]).replace(/\\/g, '/'))
     h.update('\0')
-    h.update(fs.readFileSync(f))
+    h.update(contents[i])
     h.update('\0')
   }
   return h.digest('hex')
@@ -238,8 +242,8 @@ function sourceFingerprint(srcDir) {
 // it once per build and reuse. This also makes the index metadata describe
 // the sources the index was actually built from.
 let srcFingerprint = null
-function getSrcFingerprint() {
-  if (srcFingerprint === null) srcFingerprint = sourceFingerprint(cfg.srcDir)
+async function getSrcFingerprint() {
+  if (srcFingerprint === null) srcFingerprint = await sourceFingerprint(cfg.srcDir)
   return srcFingerprint
 }
 
@@ -264,21 +268,21 @@ if (!indexFile && limit === 0 && fs.existsSync(packagedIndex) && fs.existsSync(p
     if (
       meta.fingerprint &&
       meta.vitepress === vp.version &&
-      meta.fingerprint === getSrcFingerprint()
+      meta.fingerprint === await getSrcFingerprint()
     ) {
       indexFile = packagedIndex
       log(`search index: packaged index is up to date (vitepress ${vp.version})`)
     }
   } catch {}
 }
-function saveIndexCache() {
+async function saveIndexCache() {
   if (limit > 0) return
   try {
     fs.copyFileSync(indexFile, packagedIndex)
     fs.writeFileSync(
       packagedMeta,
       JSON.stringify({
-        fingerprint: getSrcFingerprint(),
+        fingerprint: await getSrcFingerprint(),
         vitepress: vp.version,
         generatedAt: new Date().toISOString()
       })
@@ -298,7 +302,7 @@ if (!indexFile) {
     if (serialIndex) {
       log('search index: generating for the whole site (serial)...')
       await runSearchPrecompute(indexFile)
-      saveIndexCache()
+      await saveIndexCache()
     } else {
       log('search index: generating for the whole site (in parallel with the bundles)...')
       indexPending = true
@@ -471,14 +475,14 @@ if (limit === 0) {
   }
 }
 
-function applyIndex(index, source) {
+async function applyIndex(index, source) {
   if (limit === 0) {
     try {
       fs.writeFileSync(packagedIndex, JSON.stringify(index))
       fs.writeFileSync(
         packagedMeta,
         JSON.stringify({
-          fingerprint: getSrcFingerprint(),
+          fingerprint: await getSrcFingerprint(),
           vitepress: vp.version,
           generatedAt: new Date().toISOString()
         })
@@ -504,7 +508,7 @@ function applyIndex(index, source) {
   )
 }
 
-function buildIndexFromCapture() {
+async function buildIndexFromCapture() {
   const merged = {}
   for (const dir of shardDirs) {
     const file = path.join(dir, 'search-capture.json')
@@ -528,7 +532,7 @@ function buildIndexFromCapture() {
     docs.push(...docsFromHtml(ctx, page, html))
   }
   const index = buildSearchIndex(ctx, docs)
-  applyIndex(index, `parent, ${docs.length} sections, ${missing} missing`)
+  await applyIndex(index, `parent, ${docs.length} sections, ${missing} missing`)
 }
 
 function waitForCaptures(files, timeoutMs) {
@@ -633,8 +637,8 @@ try {
         log('search index child failed:', err?.message || err)
       }
     }
-    if (built) applyIndex(JSON.parse(fs.readFileSync(built, 'utf8')), 'child process')
-    else buildIndexFromCapture()
+    if (built) await applyIndex(JSON.parse(fs.readFileSync(built, 'utf8')), 'child process')
+    else await buildIndexFromCapture()
   }
   log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
   // Authoring step, deliberately after the timing line: it only needs to run
