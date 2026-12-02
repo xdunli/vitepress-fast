@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: smoke build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Smoke build with vitepress-fast
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          mkdir -p "$tmp/docs/.vitepress"
+          printf '# Smoke test\n\nHello from vitepress-fast.\n' > "$tmp/docs/index.md"
+          cat > "$tmp/docs/.vitepress/config.mts" <<'EOF'
+          import { defineConfig } from 'vitepress'
+          import { vitepressFast } from 'vitepress-fast'
+
+          export default defineConfig({
+            vite: {
+              plugins: [vitepressFast()]
+            }
+          })
+          EOF
+          cd "$tmp"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund vitepress@^1.6.4
+          npm install --no-audit --no-fund "file:$GITHUB_WORKSPACE"
+          npx vitepress build docs
+          test -f docs/.vitepress/dist/index.html
+          echo "smoke build OK"

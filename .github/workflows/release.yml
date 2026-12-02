@@ -1,0 +1,115 @@
+name: Release
+
+# A tag is the only thing that publishes. No branch push, no schedule, no side effect of a
+# merge: the release starts when the maintainer types `git tag` and pushes it.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'existing tag to publish (for example v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+  id-token: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The suites run in CI, not here: this only checks that CI already passed on this commit.
+      - name: Require a green CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          run="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=20" \
+            --jq '[.workflow_runs[] | select(.status == "completed")][0] // empty')"
+          if [ -z "$run" ]; then
+            echo "no completed CI run on $sha - push the commit to main and let CI finish first"
+            exit 1
+          fi
+          id="$(printf '%s' "$run" | jq -r '.id')"
+          conclusion="$(printf '%s' "$run" | jq -r '.conclusion')"
+          echo "CI run $id on $sha: $conclusion"
+          test "$conclusion" = "success" || { echo "CI on $sha is $conclusion, not publishing"; exit 1; }
+
+      # Trusted publishing needs npm >= 11.5.1; a repository token does not care which npm
+      # runs it, so the upgrade is best effort and never blocks a token-based release.
+      - name: Upgrade npm for trusted publishing
+        continue-on-error: true
+        run: npm install -g npm@11
+
+      # A tag that disagrees with package.json stages a version nobody asked for; a tag that
+      # disagrees with the package name publishes somebody else's package. Both are cheaper
+      # to catch here than on npm.
+      - name: Check the tag against package.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          test "$name" = "vitepress-fast" || { echo "package.json name is $name, not vitepress-fast"; exit 1; }
+          test "v$version" = "$tag" || { echo "tag $tag but package.json says $version"; exit 1; }
+          echo "publishing $name@$version from $tag"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      # Re-runs are the normal case (a tag pushed twice, a manual dispatch): an already
+      # published version is skipped instead of failing the job.
+      - name: Publish to npm
+        shell: bash
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if npm view "vitepress-fast@$version" version >/dev/null 2>&1; then
+            echo "vitepress-fast@$version is already live on npm - nothing to publish"
+            exit 0
+          fi
+          if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "auth: repository token"
+            npm publish --tag latest --access public --ignore-scripts
+          else
+            echo "auth: OIDC trusted publishing"
+            npm publish --tag latest --access public --ignore-scripts --provenance
+          fi
+
+      # Re-runs are the normal case (a tag pushed twice, a manual dispatch): an
+      # existing release is edited instead of failing the job.
+      - name: Attach a GitHub release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="${{ github.event.inputs.tag || github.ref_name }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "vitepress-fast $tag" --generate-notes
+            exit 0
+          fi
+          gh release create "$tag" --title "vitepress-fast $tag" --generate-notes
