@@ -181,20 +181,26 @@ if (htmlCache) {
     )
   } catch {}
   const cfgDir = path.dirname(cfg.configPath)
-  const hashDir = (dir) => {
+  // Collect all file paths first, then read in parallel; hash sequentially
+  // so the digest stays deterministic. Same pattern as sourceFingerprint.
+  const filePaths = []
+  const collect = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (['dist', 'cache', '.temp', 'node_modules'].includes(e.name)) continue
       const p = path.join(dir, e.name)
-      if (e.isDirectory()) hashDir(p)
-      else {
-        h.update(path.relative(cfgDir, p).replace(/\\/g, '/'))
-        h.update('\0')
-        h.update(fs.readFileSync(p))
-      }
+      if (e.isDirectory()) collect(p)
+      else filePaths.push(p)
     }
   }
   try {
-    hashDir(cfgDir)
+    collect(cfgDir)
+    const contents = await Promise.all(filePaths.map((p) => fs.promises.readFile(p).catch(() => null)))
+    for (let i = 0; i < filePaths.length; i++) {
+      if (contents[i] === null) continue
+      h.update(path.relative(cfgDir, filePaths[i]).replace(/\\/g, '/'))
+      h.update('\0')
+      h.update(contents[i])
+    }
   } catch {}
   htmlFp = h.digest('hex')
   log(`html cache: on (fp=${htmlFp.slice(0, 12)})`)
