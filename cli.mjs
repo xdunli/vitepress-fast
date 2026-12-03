@@ -127,6 +127,9 @@ if (!argv.includes('--no-shard')) {
   }
 
   const args = [path.join(here, shared ? 'shared-build.mjs' : 'shard-build.mjs')]
+  // The child resolves its own site config, so it must see the same --root
+  // the parent used (defaulting to cwd/docs otherwise builds the wrong site).
+  args.push('--root', root)
   if (!workerPlan.source.startsWith('auto')) args.push('--workers', String(workers))
   if (limit > 0) args.push('--limit', String(limit))
   if (noHighlight) args.push('--no-highlight')
