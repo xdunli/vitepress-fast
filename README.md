@@ -275,11 +275,12 @@ Old cache generations are not deleted automatically. Inspect and clean them with
 ```bash
 vitepress-fast cache info                 # files, bytes, HTML generations and per-generation sizes
 vitepress-fast cache info --json          # machine-readable
+vitepress-fast cache prune --html-keep 3  # keep the 3 newest HTML generations
 vitepress-fast cache clean --html-only    # drop only html/ (other files are left alone)
 vitepress-fast cache clean                # drop the whole vitepress-fast cache
 ```
 
-Both commands accept `--cache-dir <dir>`; `cache info` exits 0 even when the directory does not exist yet. `cache clean` refuses a directory that contains non-cache files unless you add `--force`, so a mistyped cache path cannot delete a project folder; `--html-only` only touches `html/`, so unrelated files do not block it.
+All three commands accept `--cache-dir <dir>`; `cache info` exits 0 even when the directory does not exist yet. `cache clean` refuses a directory that contains non-cache files unless you add `--force`, so a mistyped cache path cannot delete a project folder; `--html-only` only touches `html/`, so unrelated files do not block it. `cache prune` uses the file modification times to keep the newest generations and leaves transform, Shiki and search-index caches untouched; `--html-keep 0` removes every HTML generation.
 
 ## Transform cache
 

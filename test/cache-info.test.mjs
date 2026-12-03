@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { cleanCache, inspectCache } from '../lib/cache-info.mjs'
+import { cleanCache, inspectCache, pruneHtmlGenerations } from '../lib/cache-info.mjs'
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-cache-info-'))
@@ -28,6 +28,33 @@ test('inspectCache reports sizes, html generations and groups', () => {
   assert.equal(stats.htmlGenerationBytes.fp2, 7)
   assert.equal(stats.groups['transform-cache.json.gz'].files, 1)
   assert.equal(stats.groups.html.files, 2)
+})
+
+test('pruneHtmlGenerations keeps the newest generations and other cache files', () => {
+  const root = fixture()
+  const old = new Date('2020-01-01T00:00:00Z')
+  const recent = new Date('2020-01-02T00:00:00Z')
+  fs.utimesSync(path.join(root, 'html', 'fp1', 'a.html'), old, old)
+  fs.utimesSync(path.join(root, 'html', 'fp2', 'b.html'), recent, recent)
+
+  const result = pruneHtmlGenerations(root, { keep: 1 })
+  assert.equal(result.removed, 1)
+  assert.deepEqual(result.generations, ['fp1'])
+  assert.equal(result.files, 1)
+  assert.equal(result.bytes, 5)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'fp1')), false)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'fp2')), true)
+  assert.equal(fs.existsSync(path.join(root, 'transform-cache.json.gz')), true)
+})
+
+test('pruneHtmlGenerations with keep 0 removes every HTML generation', () => {
+  const root = fixture()
+  const result = pruneHtmlGenerations(root, { keep: 0 })
+  assert.equal(result.removed, 2)
+  assert.equal(result.files, 2)
+  assert.equal(result.bytes, 12)
+  assert.equal(fs.existsSync(path.join(root, 'html')), true)
+  assert.equal(fs.existsSync(path.join(root, 'transform-cache.json.gz')), true)
 })
 
 test('cleanCache --html-only keeps the rest of the cache', () => {

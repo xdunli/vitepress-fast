@@ -113,6 +113,7 @@ Serve
 Cache
   vitepress-fast cache info [--json] [--cache-dir <dir>]
   vitepress-fast cache clean [--html-only] [--force] [--cache-dir <dir>]
+  vitepress-fast cache prune [--html-keep <n>] [--cache-dir <dir>]
 
 Environment
   VITEPRESS_FAST_WORKERS        worker count when --workers is absent
@@ -147,8 +148,11 @@ function printCacheHelp() {
 Usage
   vitepress-fast cache info  [--cache-dir <dir>] [--json]
   vitepress-fast cache clean [--cache-dir <dir>] [--html-only] [--force]
+  vitepress-fast cache prune [--cache-dir <dir>] [--html-keep 3]
 
 The default cache directory is node_modules/.cache/vitepress-fast.
+cache prune keeps the newest HTML generations and leaves other cache files
+alone; --html-keep 0 removes every HTML generation.
 `)
 }
 
@@ -195,19 +199,21 @@ function formatBytes(bytes) {
 
 // `cache` is a maintenance command: no VitePress import, no build.
 if (cacheCommand) {
-  const { inspectCache, cleanCache, isKnownCacheEntry } = await import('./lib/cache-info.mjs')
+  const { inspectCache, cleanCache, isKnownCacheEntry, pruneHtmlGenerations } = await import(
+    './lib/cache-info.mjs'
+  )
   let action = 'info'
   let first = 1
   if (argv[1] && !argv[1].startsWith('-')) {
     action = argv[1]
     first = 2
   }
-  if (action !== 'info' && action !== 'clean') {
-    console.error(`[vitepress-fast] unknown cache command: ${action} (expected info or clean)`)
+  if (action !== 'info' && action !== 'clean' && action !== 'prune') {
+    console.error(`[vitepress-fast] unknown cache command: ${action} (expected info, clean or prune)`)
     process.exit(1)
   }
   const CACHE_BOOLEAN = new Set(['help', 'version', 'json', 'html-only', 'force'])
-  const CACHE_VALUE = new Set(['cache-dir'])
+  const CACHE_VALUE = new Set(['cache-dir', 'html-keep'])
   for (let i = first; i < argv.length; i++) {
     const token = argv[i]
     if (token === '-h' || token === '-v') continue
@@ -236,6 +242,20 @@ if (cacheCommand) {
   if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) {
     console.error(`[vitepress-fast] not a cache directory: ${dir}`)
     process.exit(1)
+  }
+  if (action === 'prune') {
+    const keep = requireInt('html-keep', arg('html-keep', '3'), 0, 1000)
+    const result = pruneHtmlGenerations(dir, { keep })
+    if (result.removed === 0) {
+      console.log(`[vitepress-fast] no HTML generations to prune (keeping ${keep})`)
+    } else {
+      console.log(
+        `[vitepress-fast] pruned ${result.removed} HTML generation${
+          result.removed === 1 ? '' : 's'
+        } (${result.files} files, ${formatBytes(result.bytes)}); kept the newest ${keep}`
+      )
+    }
+    process.exit(0)
   }
   if (action === 'clean') {
     const stats = inspectCache(dir)
