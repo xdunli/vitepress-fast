@@ -237,6 +237,9 @@ await build(root, {
       highlight: noHighlight ? 'none' : hljs ? 'hljs' : 'shiki',
       saveShikiCache,
       cacheFile: path.join(shardRoot, 'transform-cache.json.gz'),
+      // Only write this worker's new entries; the parent unions the deltas
+      // onto the shared base cache (avoids N full-cache rewrites).
+      cacheDelta: true,
       hardlinkPublic: false,
       ...(cacheTransforms === undefined ? {} : { cacheTransforms }),
       ...(captureSearchFile ? { captureSearch: true, captureFile: captureSearchFile } : {}),

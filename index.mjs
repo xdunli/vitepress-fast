@@ -36,6 +36,10 @@ const defaults = {
   cacheTransforms: true,
   rollupCache: false,
   cacheFile: '',
+  // Shard workers write only their new entries; the parent unions the deltas
+  // onto the shared base cache. Single-process builds keep the default and
+  // save the full cache.
+  cacheDelta: false,
   concurrency: 0,
   profile: false
 }
@@ -546,7 +550,8 @@ export function vitepressFast(options = {}) {
     clientResolved: null,
     publicDone: false,
     fastIds: new Set(),
-    fastStaticCount: 0
+    fastStaticCount: 0,
+    dirtyKeys: new Set()
   }
 
   const debugCache = !!opts.debug || !!process.env.VITEPRESS_FAST_DEBUG
@@ -569,7 +574,16 @@ export function vitepressFast(options = {}) {
     if (state.saved || !state.dirty || !state.cache) return
     state.saved = true
     const t = performance.now()
-    const result = saveTransformCache(state.file, state.fingerprint, state.cache.entries)
+    // In shard mode each worker seeds from the shared base cache, so only
+    // entries it actually produced need to be written back. The parent
+    // re-unions them onto the base. Writing the full map N times made the
+    // merge phase O(N * cache size) in both I/O and parse time.
+    const toSave = opts.cacheDelta
+      ? new Map(
+          [...state.dirtyKeys].map((k) => [k, state.cache.entries.get(k)]).filter(([, v]) => v !== undefined)
+        )
+      : state.cache.entries
+    const result = saveTransformCache(state.file, state.fingerprint, toSave)
     if (result) {
       // Marker for the parent: only dirty parts need to be merged.
       try {
@@ -637,6 +651,7 @@ export function vitepressFast(options = {}) {
           captureSearchHtml(id, sfc)
           if (useCache) {
             state.cache.entries.set(key, { ...(entry || {}), md: sfc })
+            state.dirtyKeys.add(key)
             state.dirty = true
           }
           if (opts.fastStatic) {
@@ -671,9 +686,11 @@ export function vitepressFast(options = {}) {
       const result = await original.call(this, code, id, ...rest)
       if (typeof result === 'string') {
         state.cache.entries.set(key, { ...(entry || {}), code: result })
+        state.dirtyKeys.add(key)
         state.dirty = true
       } else if (result && typeof result.code === 'string') {
         state.cache.entries.set(key, { ...(entry || {}), code: result.code })
+        state.dirtyKeys.add(key)
         state.dirty = true
       }
       return result

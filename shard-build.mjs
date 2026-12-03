@@ -481,13 +481,19 @@ async function mergeTransformCacheParts(dirs) {
     Object.assign(entries, data.entries)
   }
   if (fingerprint === null) return
-  // Every worker seeds its cache from this same package file at startup,
-  // so each part already contains the full base entries plus that worker's
-  // additions. Unioning the parts is complete; re-reading and re-parsing
-  // the multi-MB target here would only duplicate work.
+  // Workers write only their new entries (cacheDelta). Load the shared base
+  // once here, then union each part's delta onto it. Older workers may still
+  // write full maps; unioning those is harmless. This keeps the merge cost
+  // O(cache + total deltas) instead of O(N * cache).
   try {
+    let base = {}
+    if (fs.existsSync(target)) {
+      const data = JSON.parse(zlib.gunzipSync(await fs.promises.readFile(target)))
+      if (data?.fingerprint === fingerprint && data?.entries) base = data.entries
+    }
+    const merged = { ...base, ...entries }
     const payload = zlib.gzipSync(
-      Buffer.from(JSON.stringify({ version: CACHE_VERSION, fingerprint, entries })),
+      Buffer.from(JSON.stringify({ version: CACHE_VERSION, fingerprint, entries: merged })),
       { level: 6 }
     )
     fs.mkdirSync(path.dirname(target), { recursive: true })
@@ -496,7 +502,7 @@ async function mergeTransformCacheParts(dirs) {
     const tmp = `${target}.${process.pid}.tmp`
     fs.writeFileSync(tmp, payload)
     fs.renameSync(tmp, target)
-    transformCacheEntries = Object.keys(entries).length
+    transformCacheEntries = Object.keys(merged).length
   } catch {}
 }
 
