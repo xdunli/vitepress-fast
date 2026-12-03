@@ -34,6 +34,83 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const cwd = process.cwd()
 const require = createRequire(path.join(cwd, 'package.json'))
 const argv = process.argv.slice(2)
+
+function packageVersion() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version || '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
+
+function printHelp() {
+  console.log(`vitepress-fast ${packageVersion()} — faster VitePress builds, pages generated in parallel.
+
+Usage
+  vitepress-fast [options]
+  vitepress-fast serve [--dir <dist>] [--port 4173] [--host 127.0.0.1] [--base /]
+
+Build
+  --root <dir>              VitePress site root (default ./docs)
+  --out-dir <dir>           write the result somewhere else
+  --workers <n>             number of render processes (default: auto)
+  --limit <n>               build only the first n pages (smoke tests)
+  --concurrency <n>         SSR render concurrency (VitePress default)
+  --hljs                    highlight code with highlight.js
+  --no-highlight            render fenced code as plain text
+  --save-shiki-cache        persist rendered Shiki blocks for later builds
+  --cache-transforms        cache Markdown->Vue transforms (default)
+  --no-cache-transforms     disable the transform cache
+  --html-cache              reuse rendered HTML for unchanged pages
+  --cache-dir <dir>         cache location (default node_modules/.cache/vitepress-fast)
+  --cache-max-entries <n>   transform-cache entry cap (default 50000)
+  --shard                   legacy per-shard bundling
+  --no-shared               same as --shard
+  --shared                  force the shared-bundle path
+  --no-shard                single-process build with parallel client/server
+  --externalize             experimental: client shell once + page chunks
+  --no-parallel             disable the parallel client/server patch
+  --no-fast                 disable all build-time optimizations
+  --no-treeshake            skip Rollup tree-shaking
+  --search-index <file>     reuse a specific search index file
+  --profile                 print per-hook timings
+  --report <file>           write a JSON build report
+  --check-links             fail when a page links to a missing page
+  --keep                    keep the temporary shard directories
+  --no-merge                stop after the shards finish
+  --snapshot                restore/save a local build snapshot
+  --no-snapshot             ignore an existing snapshot
+  --save-snapshot           save the current dist as a snapshot
+  --force                   rebuild even if the snapshot is valid
+  --snapshot-dir <dir>      snapshot location
+  --repo <dir>              repository root (default: current directory)
+  -h, --help                show this help
+  -v, --version             print the version
+
+Serve
+  --dir <dist>              directory to serve (default docs/.vitepress/dist)
+  --port <n>                port (default 4173)
+  --host <host>             bind address (default 127.0.0.1)
+  --base <path>             URL prefix the site was built with
+
+Environment
+  VITEPRESS_FAST_WORKERS        worker count when --workers is absent
+  VITEPRESS_FAST_CACHE_DIR      cache location
+  VITEPRESS_FAST_DEBUG          print cache hit/miss counters
+  VITEPRESS_FAST_TMP            shard temp directory
+  VITEPRESS_FAST_EXTERNALIZED=1 same as --externalize
+`)
+}
+
+if (argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
+  printHelp()
+  process.exit(0)
+}
+if (argv.includes('--version') || argv.includes('-v')) {
+  console.log(`vitepress-fast ${packageVersion()}`)
+  process.exit(0)
+}
+
 function arg(name, fallback) {
   const i = argv.indexOf(`--${name}`)
   const next = argv[i + 1]
@@ -74,10 +151,51 @@ if (argv[0] === 'serve') {
   await new Promise(() => {})
 }
 
+// Reject typos instead of silently building with different options. The build
+// CLI only sees user-facing flags: the child builders are separate entrypoints
+// with their own internal arguments.
+const BUILD_BOOLEAN = new Set([
+  'help', 'version', 'hljs', 'no-highlight', 'no-shard', 'shard', 'no-shared',
+  'shared', 'externalize', 'no-treeshake', 'no-parallel', 'no-fast', 'fast',
+  'save-shiki-cache', 'cache-transforms', 'no-cache-transforms', 'html-cache',
+  'keep', 'no-merge', 'profile', 'snapshot', 'no-snapshot', 'save-snapshot',
+  'force', 'check-links'
+])
+const BUILD_VALUE = new Set([
+  'root', 'repo', 'workers', 'limit', 'out-dir', 'concurrency', 'search-index',
+  'snapshot-dir', 'report', 'cache-dir', 'cache-max-entries'
+])
+for (let i = 0; i < argv.length; i++) {
+  const token = argv[i]
+  if (!token.startsWith('-')) continue
+  if (token.startsWith('--')) {
+    const name = token.slice(2)
+    if (!BUILD_BOOLEAN.has(name) && !BUILD_VALUE.has(name)) {
+      console.error(`[vitepress-fast] unknown option: --${name}`)
+      process.exit(1)
+    }
+    if (BUILD_VALUE.has(name)) {
+      const next = argv[i + 1]
+      if (next === undefined || next.startsWith('--')) {
+        console.error(`[vitepress-fast] missing value for: --${name}`)
+        process.exit(1)
+      }
+      i++
+    }
+  } else if (token !== '-h' && token !== '-v') {
+    console.error(`[vitepress-fast] unknown option: ${token}`)
+    process.exit(1)
+  }
+}
+
 const vitepressModule = await import(pathToFileURL(require.resolve('vitepress')).href)
 const { resolveConfig } = vitepressModule
 
 const root = path.resolve(arg('root', path.join(cwd, 'docs')))
+if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
+  console.error(`[vitepress-fast] no such site root: ${root}`)
+  process.exit(1)
+}
 const repoRoot = path.resolve(arg('repo', cwd))
 const snapshotMode = argv.includes('--snapshot') && !argv.includes('--no-snapshot')
 const force = argv.includes('--force')
@@ -87,16 +205,85 @@ const workersRaw = arg('workers', '')
 if (workersRaw !== '') requireInt('workers', workersRaw, 1, 64)
 const workerPlan = resolveWorkers(workersRaw)
 const workers = workerPlan.workers
+const cacheDir = path.resolve(
+  cwd,
+  arg('cache-dir', process.env.VITEPRESS_FAST_CACHE_DIR || path.join('node_modules', '.cache', 'vitepress-fast'))
+)
+// Also inherited by the plugin in the single-process path and by every child.
+process.env.VITEPRESS_FAST_CACHE_DIR = cacheDir
+const cacheMaxEntries = requireInt(
+  'cache-max-entries',
+  arg('cache-max-entries', '50000'),
+  1,
+  10000000
+)
+process.env.VITEPRESS_FAST_CACHE_MAX_ENTRIES = String(cacheMaxEntries)
 const noHighlight = argv.includes('--no-highlight')
 const snapshotDir = path.resolve(arg('snapshot-dir', path.join(here, 'snapshot')))
 const pluginTag = makePluginTag()
+const configDirOf = (cfg) => (cfg.configPath ? path.dirname(cfg.configPath) : '')
 
 const t0 = Date.now()
 const log = (...p) => console.log(`[vitepress-fast +${((Date.now() - t0) / 1000).toFixed(2)}s]`, ...p)
 
+let lastLinkResult = null
+// VitePress disables its dead-link check on the parallel paths, so run it on
+// the merged result instead. Only page content is checked; theme links such as
+// the language switcher are allowed to point outside the current locale.
+async function checkOutputLinks() {
+  let cfg
+  try {
+    cfg = await resolveConfig(root, 'build', 'production')
+  } catch {
+    return true
+  }
+  const dist = outDirOverride ? path.resolve(outDirOverride) : cfg.outDir
+  const { checkLinks } = await import('./lib/link-check.mjs')
+  const result = checkLinks(dist, {
+    base: cfg.site?.base || '/',
+    cleanUrls: !!cfg.cleanUrls
+  })
+  lastLinkResult = result
+  log(`links: ${result.checked} checked, ${result.broken.length} broken`)
+  for (const item of result.broken.slice(0, 8)) {
+    console.error(`[vitepress-fast] broken link: ${item.page} -> ${item.href}`)
+  }
+  if (result.broken.length > 8) {
+    console.error(`[vitepress-fast] ... and ${result.broken.length - 8} more`)
+  }
+  return result.broken.length === 0
+}
+
+async function writeReport(ok, mode) {
+  const file = arg('report', '')
+  if (!file) return
+  let cfg = null
+  try {
+    cfg = await resolveConfig(root, 'build', 'production')
+  } catch {}
+  const { writeBuildReport } = await import('./lib/report.mjs')
+  writeBuildReport(path.resolve(file), {
+    ok,
+    mode,
+    workers,
+    workersSource: workerPlan.source,
+    pages: cfg?.pages.length || 0,
+    outDir: outDirOverride ? path.resolve(outDirOverride) : cfg?.outDir || '',
+    highlight: noHighlight ? 'none' : argv.includes('--hljs') ? 'hljs' : 'shiki',
+    totalSeconds: Number(((Date.now() - t0) / 1000).toFixed(2)),
+    links: lastLinkResult
+      ? { checked: lastLinkResult.checked, broken: lastLinkResult.broken.length }
+      : undefined
+  })
+}
+
 function runChild(args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, args, { cwd, stdio: 'inherit' })
+    const child = spawn(process.execPath, args, {
+      cwd,
+      env: { ...process.env, VITEPRESS_FAST_CACHE_DIR: cacheDir },
+      stdio: 'inherit'
+    })
     child.on('error', reject)
     child.on('exit', (code) => resolve(code ?? 1))
   })
@@ -104,7 +291,7 @@ function runChild(args) {
 
 async function snapshotContext() {
   const cfg = await resolveConfig(root, 'build', 'production')
-  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag])
+  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg))
   return { cfg, fingerprint }
 }
 
@@ -149,6 +336,7 @@ if (!argv.includes('--no-shard')) {
   // The child resolves its own site config, so it must see the same --root
   // the parent used (defaulting to cwd/docs otherwise builds the wrong site).
   args.push('--root', root)
+  args.push('--cache-dir', cacheDir)
   if (!workerPlan.source.startsWith('auto')) args.push('--workers', String(workers))
   if (limit > 0) args.push('--limit', String(limit))
   if (noHighlight) args.push('--no-highlight')
@@ -176,13 +364,18 @@ if (!argv.includes('--no-shard')) {
     }`
   )
   const code = await runChild(args)
+  const mode = externalize && shared ? 'externalized' : shared ? 'shared' : 'sharded'
   if (code !== 0) {
+    await writeReport(false, mode)
     if (shared) log('shared build failed; pass --shard to retry with per-shard bundling (cross-shard SPA navigation will be unsafe)')
     process.exit(code)
   }
+  const linksOk = !argv.includes('--check-links') || (await checkOutputLinks())
+  await writeReport(linksOk, mode)
+  if (!linksOk) process.exit(1)
 
   if (snapshotMode && !outDirOverride) {
-    const after = await computeSnapshotFingerprint(repoRoot, ctx.cfg.srcDir, [pluginTag])
+    const after = await computeSnapshotFingerprint(repoRoot, ctx.cfg.srcDir, [pluginTag], configDirOf(ctx.cfg))
     if (after === ctx.fingerprint) {
       saveSnapshot(snapshotDir, ctx.cfg.outDir, after, fs.existsSync(path.join(repoRoot, '.buildtime'))
         ? fs.readFileSync(path.join(repoRoot, '.buildtime'), 'utf8').trim()
@@ -222,7 +415,7 @@ try {
   const buildTime = fs.existsSync(buildTimeFile)
     ? fs.readFileSync(buildTimeFile, 'utf8').trim()
     : new Date().toLocaleString('zh-CN')
-  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag])
+  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg))
 
   if (argv.includes('--save-snapshot')) {
     if (!fs.existsSync(outDir)) throw new Error(`no dist to snapshot: ${outDir}`)
@@ -259,8 +452,12 @@ try {
     }
   })
 
+  const linksOk = !argv.includes('--check-links') || (await checkOutputLinks())
+  await writeReport(linksOk, 'single')
+  if (!linksOk) process.exitCode = 1
+
   if (snapshotMode) {
-    const after = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag])
+    const after = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg))
     if (after === fingerprint) {
       saveSnapshot(snapshotDir, outDir, after, buildTime)
       log('snapshot saved:', snapshotDir)
@@ -270,6 +467,7 @@ try {
   }
   log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
 } catch (err) {
+  await writeReport(false, 'single')
   console.error(err?.stack || err)
   process.exitCode = 1
 }

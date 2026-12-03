@@ -11,6 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { checkLinks } from './lib/link-check.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const argv = process.argv.slice(2)
@@ -27,6 +28,7 @@ const baselineExplicit = argv.includes('--baseline')
 const baselineArg = arg('baseline', path.join(here, 'snapshot', 'dist'))
 const baseline = fs.existsSync(baselineArg) ? path.resolve(baselineArg) : null
 const errors = []
+let linkStats = null
 // An explicitly requested baseline must exist; otherwise every comparison is
 // skipped and the script would report a false pass.
 if (baselineExplicit && !baseline) errors.push(`baseline missing: ${baselineArg}`)
@@ -155,6 +157,22 @@ for (const rel of html) {
   }
 }
 
+// Internal links: the parallel build disables VitePress' own dead-link check,
+// so validate the merged pages here as well.
+if (!argv.includes('--no-links')) {
+  const links = checkLinks(out, {
+    base: arg('base', '/'),
+    cleanUrls: argv.includes('--clean-urls')
+  })
+  for (const broken of links.broken.slice(0, 5)) {
+    errors.push(`broken link: ${broken.page} -> ${broken.href}`)
+  }
+  if (links.broken.length > 5) {
+    errors.push(`... and ${links.broken.length - 5} more broken links`)
+  }
+  linkStats = { checked: links.checked, broken: links.broken.length }
+}
+
 console.log(
   JSON.stringify(
     {
@@ -176,6 +194,7 @@ console.log(
       codeBlockDiff,
       assetRefs,
       missingRefs,
+      links: linkStats,
       errors: errors.slice(0, 10)
     },
     null,

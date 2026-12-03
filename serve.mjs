@@ -41,13 +41,48 @@ export function createServer(root, options = {}) {
   const base = path.resolve(root)
   const prefix = (options.base || '/').replace(/\/+$/, '')
 
-  const send = (res, file, status = 200) => {
-    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream'
-    res.writeHead(status, {
-      'content-type': type,
+  const send = (req, res, file, status = 200) => {
+    let stat
+    try {
+      stat = fs.statSync(file)
+    } catch {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found')
+      return
+    }
+    const size = stat.size
+    const headers = {
+      'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
+      'content-length': String(size),
+      'accept-ranges': 'bytes',
       'cache-control': 'no-store'
-    })
-    const stream = fs.createReadStream(file)
+    }
+    let start = 0
+    let end = size - 1
+    let code = status
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '')
+    if (status === 200 && range) {
+      if (range[1] === '' && range[2] !== '') {
+        // Suffix range: the last N bytes.
+        start = Math.max(0, size - Number(range[2]))
+      } else {
+        start = Number(range[1])
+        if (range[2] !== '') end = Number(range[2])
+      }
+      end = Math.min(end, size - 1)
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= size) {
+        res.writeHead(416, { 'content-range': `bytes */${size}` }).end()
+        return
+      }
+      code = 206
+      headers['content-range'] = `bytes ${start}-${end}/${size}`
+      headers['content-length'] = String(end - start + 1)
+    }
+    res.writeHead(code, headers)
+    if (req.method === 'HEAD' || size === 0) {
+      res.end()
+      return
+    }
+    const stream = fs.createReadStream(file, { start, end })
     // The file can disappear between stat and open (e.g. a rebuild swaps the
     // dist). Without an error handler that emits an uncaught 'error' and
     // takes down the whole static server.
@@ -63,9 +98,16 @@ export function createServer(root, options = {}) {
   }
 
   return http.createServer((req, res) => {
+    let parsed
+    try {
+      parsed = new URL(req.url, 'http://localhost')
+    } catch {
+      res.writeHead(400).end('bad request')
+      return
+    }
     let urlPath
     try {
-      urlPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname)
+      urlPath = decodeURIComponent(parsed.pathname)
     } catch {
       res.writeHead(400).end('bad request')
       return
@@ -99,13 +141,19 @@ export function createServer(root, options = {}) {
       try {
         const stat = fs.statSync(file)
         if (stat.isFile()) {
-          send(res, file)
+          send(req, res, file)
           return
         }
         if (stat.isDirectory()) {
           const index = path.join(file, 'index.html')
           if (fs.existsSync(index)) {
-            send(res, index)
+            // Serve directory indexes with a trailing slash so relative links
+            // and assets resolve the same way a real static host does.
+            if (!urlPath.endsWith('/')) {
+              res.writeHead(301, { location: `${urlPath}/${parsed.search}` }).end()
+              return
+            }
+            send(req, res, index)
             return
           }
         }
@@ -113,7 +161,7 @@ export function createServer(root, options = {}) {
     }
 
     const notFound = path.join(base, '404.html')
-    if (fs.existsSync(notFound)) send(res, notFound, 404)
+    if (fs.existsSync(notFound)) send(req, res, notFound, 404)
     else res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found')
   })
 }
