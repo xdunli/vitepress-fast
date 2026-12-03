@@ -281,18 +281,30 @@ if (!indexFile && limit === 0 && fs.existsSync(packagedIndex) && fs.existsSync(p
     }
   } catch {}
 }
+// Search-index cache files are read at the start of every build. Write
+// them atomically so an interrupted run can never leave a truncated index
+// or meta that a later build mistakes for a valid cache.
+function atomicWriteSync(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, data)
+  fs.renameSync(tmp, file)
+}
+
+async function saveIndexMeta() {
+  return JSON.stringify({
+    fingerprint: await getSrcFingerprint(),
+    vitepress: vp.version,
+    generatedAt: new Date().toISOString()
+  })
+}
+
 async function saveIndexCache() {
   if (limit > 0) return
   try {
-    fs.copyFileSync(indexFile, packagedIndex)
-    fs.writeFileSync(
-      packagedMeta,
-      JSON.stringify({
-        fingerprint: await getSrcFingerprint(),
-        vitepress: vp.version,
-        generatedAt: new Date().toISOString()
-      })
-    )
+    fs.copyFileSync(indexFile, `${packagedIndex}.${process.pid}.tmp`)
+    fs.renameSync(`${packagedIndex}.${process.pid}.tmp`, packagedIndex)
+    atomicWriteSync(packagedMeta, await saveIndexMeta())
   } catch {}
 }
 
@@ -506,15 +518,8 @@ if (limit === 0) {
 async function applyIndex(index, source) {
   if (limit === 0) {
     try {
-      fs.writeFileSync(packagedIndex, JSON.stringify(index))
-      fs.writeFileSync(
-        packagedMeta,
-        JSON.stringify({
-          fingerprint: await getSrcFingerprint(),
-          vitepress: vp.version,
-          generatedAt: new Date().toISOString()
-        })
-      )
+      atomicWriteSync(packagedIndex, JSON.stringify(index))
+      atomicWriteSync(packagedMeta, await saveIndexMeta())
     } catch {}
   }
   let written = 0
