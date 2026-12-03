@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { linkTree } from '../lib/link-tree.mjs'
+import { restoreSnapshot, saveSnapshot } from '../lib/snapshot.mjs'
+
+test('linkTree mirrors nested files', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-link-'))
+  const src = path.join(root, 'src')
+  const dest = path.join(root, 'dest')
+  fs.mkdirSync(path.join(src, 'a', 'b'), { recursive: true })
+  fs.writeFileSync(path.join(src, 'one.txt'), '1')
+  fs.writeFileSync(path.join(src, 'a', 'b', 'two.txt'), '2')
+  const result = linkTree(src, dest)
+  assert.equal(result.files, 2)
+  assert.equal(fs.readFileSync(path.join(dest, 'a', 'b', 'two.txt'), 'utf8'), '2')
+})
+
+test('snapshot restore rewrites build time without touching the snapshot', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-restore-'))
+  const dist = path.join(root, 'dist')
+  const snapshot = path.join(root, 'snapshot')
+  const out = path.join(root, 'out')
+  fs.mkdirSync(dist, { recursive: true })
+  fs.writeFileSync(path.join(dist, 'index.html'), '<footer>Build Time old</footer>')
+
+  saveSnapshot(snapshot, dist, 'fp', 'old')
+  const meta = JSON.parse(fs.readFileSync(path.join(snapshot, 'meta.json'), 'utf8'))
+  assert.equal(meta.buildTime, 'old')
+
+  await restoreSnapshot(snapshot, out, 'new')
+  assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /Build Time new/)
+  assert.match(
+    fs.readFileSync(path.join(snapshot, 'dist', 'index.html'), 'utf8'),
+    /Build Time old/,
+    'restore must not rewrite the snapshot through the hard link'
+  )
+})

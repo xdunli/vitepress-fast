@@ -8,3 +8,8 @@ compare/
 vp2test/
 *.log
 *.cpuprofile
+
+# fixture build output
+test/fixtures/site/docs/.vitepress/dist/
+test/fixtures/site/docs/.vitepress/cache/
+test/fixtures/site/docs/.vitepress/.temp/

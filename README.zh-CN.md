@@ -172,32 +172,45 @@ vitepress-fast [选项]
 
 | 选项 | 默认 | 含义 |
 | --- | --- | --- |
+| `-h, --help` / `-v, --version` | — | 打印帮助或版本后退出（不加载 VitePress） |
 | `--root <dir>` | `./docs` | VitePress 站点根目录（含 `.vitepress` 的那一层） |
-| `--workers <n>` | 自动 | 分片进程数 |
+| `--workers <n>` | 自动 | 渲染进程数 |
 | `--hljs` | 关 | 改用 highlight.js 渲染代码 |
 | `--no-highlight` | 关 | 代码块只转义、不上色 |
 | `--no-shard` | 关 | 单进程路径，只并行打包 client/server |
 | `--shard` / `--no-shared` | 关 | 旧版按分片打包（更快，但跨分片 SPA 跳转不安全） |
 | `--save-shiki-cache` | 关 | 把 Shiki 渲染结果落盘，供后续构建复用 |
 | `--cache-transforms` / `--no-cache-transforms` | 开 | 缓存 Markdown→Vue 转换（见[转换缓存](#转换缓存)） |
+| `--html-cache` | 关 | 源文件未变的页面直接复用已渲染 HTML |
+| `--cache-dir <dir>` | `node_modules/.cache/vitepress-fast` | 转换、Shiki、HTML、搜索缓存的位置 |
+| `--cache-max-entries <n>` | `50000` | 转换缓存条目上限 |
 | `--shared` | 开 | 只打包一次再分片渲染（默认；只保留一份客户端 runtime，SPA 跳转才正常） |
 | `--externalize` | 关 | 实验功能：外壳一次 + 每分片 page chunk + SSR（隐含 `--shared`） |
+| `--no-parallel` | 关 | 关闭 client/server 并行补丁 |
+| `--no-fast` | 关 | 关闭所有构建期优化 |
 | `--no-treeshake` | 关 | 关闭 Rollup tree-shaking（外壳打包更快；部分站点 JS 会变大） |
 | `--concurrency <n>` | VitePress 默认 | SSR 渲染并发数 |
 | `--profile` | 关 | 打印各 Vite hook 耗时 |
+| `--report <file>` | — | 输出机器可读的 JSON 构建报告 |
+| `--check-links` | 关 | 正文里有死链时让构建失败 |
 | `--limit <n>` | `0` | 只构建前 N 页，用于冒烟测试 |
 | `--keep` | 关 | 保留各分片目录 |
 | `--no-merge` | 关 | 分片跑完就停，不合并 |
 | `--search-index <file>` | — | 指定一个现成的搜索索引 |
 | `--out-dir <dir>` | 站点配置 | 把合并结果写到别处（用于 A/B 对比） |
-| `--snapshot` | 关 | 本机快照恢复/保存 |
-| `--force` | 关 | 忽略已有快照 |
+| `--repo <dir>` | 当前目录 | 快照使用的仓库根目录 |
+| `--snapshot` / `--no-snapshot` | 关 | 恢复或忽略本机快照 |
+| `--save-snapshot` | 关 | 把当前 `dist/` 保存为快照 |
+| `--snapshot-dir <dir>` | `<package>/snapshot` | 快照位置 |
+| `--force` | 关 | 忽略已有快照，强制重建 |
 
 环境变量：
 
 | 变量 | 作用 |
 | --- | --- |
 | `VITEPRESS_FAST_WORKERS` | 没有 `--workers` 时的分片数 |
+| `VITEPRESS_FAST_CACHE_DIR` | 缓存位置（同 `--cache-dir`） |
+| `VITEPRESS_FAST_CACHE_MAX_ENTRIES` | 转换缓存条目上限 |
 | `VITEPRESS_FAST_DEBUG` | 打印缓存命中/未命中计数和钩子细节 |
 | `VITEPRESS_FAST_SHIKI_CACHE_SAVE=1` | 等价于 `--save-shiki-cache` |
 | `VITEPRESS_FAST_SHIKI_CACHE_OUT` | worker 写缓存分片的位置（内部用） |
@@ -228,7 +241,7 @@ npm install -D highlight.js
 
 它会把 `[!code ...]` 标记注释正确去掉（不会漏进产物），但没法复现行级 focus/diff 样式，因为那是 Shiki transformer 的能力。
 
-Shiki 是大站构建里最慢的一环：每个代码块都要过 TextMate 语法，参考站点上大约要 20 秒。如果代码片段很少变，用 `--save-shiki-cache` 把渲染结果存进 `cache/shiki-cache.json.gz`：
+Shiki 是大站构建里最慢的一环：每个代码块都要过 TextMate 语法，参考站点上大约要 20 秒。如果代码片段很少变，用 `--save-shiki-cache` 把渲染结果存进 `node_modules/.cache/vitepress-fast/shiki-cache.json.gz`：
 
 ```bash
 vitepress-fast --save-shiki-cache   # 写代码的时候跑，刷新缓存
@@ -242,9 +255,11 @@ vitepress-fast                      # 平时跑，直接读缓存
 VitePress 在每个分片里会把每个 Markdown 页面转换成 Vue SFC **两次**：一次给 client bundle，一次给 server bundle。转换缓存按 `(页面路径, 源码, 配置指纹, 高亮模式)` 保存结果：
 
 - 同一次构建里，server 构建直接复用 client 构建的 Markdown/Vue 结果，所以**冷构建**也能省掉一半页面转换；
-- 后续构建复用 `cache/transform-cache.json.gz`，热构建直接跳过转换。
+- 后续构建复用 `node_modules/.cache/vitepress-fast/transform-cache.json.gz`，热构建直接跳过转换。
 
-每个分片写自己的缓存分片（带 dirty 标记），父进程在全部 worker 退出后一次性合并所有分片，4 个 worker 不会互相覆盖同一个文件，整个缓存只解压/压缩一次，而不是每个分片各来一次。指纹里包含高亮模式，所以 `--shiki` / `--hljs` / `--no-highlight` 之间切换不会读到过期 HTML。
+每个分片写自己的缓存分片（带 dirty 标记），父进程在全部 worker 退出后一次性合并所有分片，4 个 worker 不会互相覆盖同一个文件，整个缓存只解压/压缩一次，而不是每个分片各来一次。指纹里包含高亮模式，所以 `--shiki` / `--hljs` / `--no-highlight` 之间切换不会读到过期 HTML。缓存默认最多保留 50000 条（`--cache-max-entries` / `VITEPRESS_FAST_CACHE_MAX_ENTRIES`），超大站点不会无限增长。
+
+缓存放在已安装包之外，`npm ci` 和升级插件都不会再把它清掉。用 `--cache-dir` 或 `VITEPRESS_FAST_CACHE_DIR` 改位置；旧的 `node_modules/vitepress-fast/cache` 会在升级后读取一次。
 
 400 页子集、单 worker 实测：
 
@@ -256,22 +271,20 @@ VitePress 在每个分片里会把每个 Markdown 页面转换成 Vue SFC **两�
 
 全站 4 个 worker 下，热缓存每个分片少用约三分之一 CPU（66–77 s vs 102–116 s）；冷缓存收益较小，来自 server 构建复用 client 构建的转换结果。开不开缓存产物逐字节一致（`bodyDiff 0`、`codeBlockDiff 0`）。
 
-CI 里可以把 `node_modules/vitepress-fast/cache/transform-cache.json.gz` 作为缓存保留下来，下次构建就是热缓存。缓存指纹包含 Git HEAD 和配置，过期缓存会被忽略而不是误用。
+CI 里可以把 `node_modules/.cache/vitepress-fast/transform-cache.json.gz` 作为缓存保留下来，下次构建就是热缓存。缓存指纹包含解析后的配置和主题，过期缓存会被忽略而不是误用。
 
 调试转换问题时用 `--no-cache-transforms` 关闭。
 
 ## 分片是怎么做的
 
 1. `shard-build.mjs` 只解析一次站点配置，拿到完整页面列表。
-2. 页面按轮询分配：第 `i` 个 worker 渲染所有 `index % workers === i` 的页面。轮询能让语言和目录均匀散开，不会出现某个 worker 分到全部重页面。
-
-首次构建按轮询顺序分配页面。每个 worker 用相邻两次 HTML 定稿的间隔记录每页渲染耗时，父进程把这些计时合并进 `cache/page-costs.json`。之后的构建用实测成本按“最长处理时间优先”均衡分片，几个重页面不再让某个 worker 落后其他分片；没测到的页面按单位成本参与分配。设置 `VITEPRESS_FAST_ROUND_ROBIN=1` 可强制回到旧的轮询顺序；`VITEPRESS_FAST_BALANCE=1` 在没有实测数据时回退到按页面大小均衡。
+2. 页面优先进最轻的分片：首次构建轮询，之后用实测的单页成本做 LPT 均衡。设置 `VITEPRESS_FAST_ROUND_ROBIN=1` 可强制回到轮询；`VITEPRESS_FAST_BALANCE=1` 在没有实测数据时回退到按页面大小均衡。
 3. 每个 worker 调用 VitePress 自己的 `build()`，只传它那部分 `pages`。它为自己这批页面打包 client/server，输出到独立目录。
 4. 搜索索引只针对整站生成一次（见下节），再注入每个 worker，所以尽管没有 worker 看得到全部页面，搜索仍然是完整的。
-5. `shard-merge.mjs` 把各分片目录硬链接进 `dist/`，合并 `hashmap.json`，并重写 metadata chunk，让客户端跳转能解析到所有页面。
+5. `shard-merge.mjs` 把各分片目录硬链接进 `dist/`，合并 `hashmap.json`，重写 metadata chunk，并重写每页内联的 `window.__VP_HASH_MAP__`，旧版分片路径下客户端也能跳到所有页面。
 6. 计时结束后，分片目录由独立进程清理，不会算进构建耗时。
 
-分片模式下会关闭 dead-link 检查：worker 只认识自己的页面，跨分片链接必然被误报。需要完整链接校验时，用原生构建或 `--no-shard`。
+分片模式下 VitePress 自带的 dead-link 检查会被关闭（worker 只认识自己的页面），构建完成后用 `--check-links` 校验正文内链：只扫每页 `<main>`，支持 `base`、`cleanUrls`、锚点和相对链接，发现死链以非零码退出。`verify-shard.mjs` 也会跑同一套检查并输出 `links` 统计（`--no-links` 可关闭）。
 
 public 文件只在父进程里链接一次（在 worker 渲染的同时），分片本身不再复制或链接 `public/`。
 
@@ -281,11 +294,13 @@ public 文件只在父进程里链接一次（在 worker 渲染的同时），�
 
 ```
 workers = clamp( floor(逻辑核数 / 2), 1, 6 )
-workers = min(workers, floor(总内存GB / 3))   # VitePress 1.x，每个 worker 约 3 GB
-workers = min(workers, floor(总内存GB / 4))   # VitePress 2.x，每个 worker 约 4 GB
+workers = min(workers, floor(可用内存GB / 3))   # VitePress 1.x，每个 worker 约 3 GB
+workers = min(workers, floor(可用内存GB / 4))   # VitePress 2.x，每个 worker 约 4 GB
 ```
 
 留一半核给父进程、合并、操作系统和你自己正在跑的程序。上限 6 是因为每个分片都是一个完整 Node 进程，要重新打包应用外壳；超过某个点，固定成本会盖过并行收益。8 核实测：4 分片最快，5 分片反而更慢。
+
+容器里分片数按 **cgroup** 的 CPU 和内存上限算（v2 的 `cpu.max`/`memory.max`，以及 v1 对应文件），不看宿主机核数。CI 里 2 核限额的 Pod 跑在 64 核机器上会选 2 个 worker，而不是 6 个后被 OOM；生效时启动日志会带 `cgroup 2`。
 
 | 机器 | 自动分片数 |
 | --- | ---: |
@@ -307,13 +322,13 @@ workers = min(workers, floor(总内存GB / 4))   # VitePress 2.x，每个 worker
 分片只能看到自己的页面，拼不出完整的本地搜索索引。做法是：
 
 - 每个分片在打包时本来就会把页面渲染成 Markdown HTML。独立进程在 worker 打包 SSR、渲染页面的同时，从这些捕获里构建索引，索引构建不在关键路径上。
-- client bundle 先用一个极小的占位索引（每个语言一个键）；分片跑完后，真正的索引会替换 `dist/` 里的 `@localSearchIndex*` chunk，并保存到 `cache/search-index.json`。
-- 所有 `.md` 的 SHA-256 指纹写进 `cache/search-index.meta.json`；Markdown 没变时后续构建直接复用。
+- client bundle 先用一个极小的占位索引（每个语言一个键）；分片跑完后，真正的索引会替换 `dist/` 里的 `@localSearchIndex*` chunk，并保存到 `node_modules/.cache/vitepress-fast/search-index.json`。
+- 所有 `.md`、解析后的配置和主题目录的 SHA-256 指纹写进同目录的 `search-index.meta.json`；这些输入都没变时后续构建直接复用。
 - 有任何改动就重新从新渲染的 HTML 构建索引。索引永远是完整的。
 
 `VITEPRESS_FAST_PRECOMPUTE_INDEX=1` 可以退回旧的“单独渲染整站”预计算（用于对照）；再加 `VITEPRESS_FAST_SERIAL_INDEX=1` 会让这个回退路径在 worker 启动前串行生成索引。
 
-索引文件是缓存而不是发布物：`npm pack` 不会带上 `cache/`，新装的环境第一次构建时自动生成。
+索引文件是缓存而不是发布物：它放在 `node_modules/.cache` 下，`npm pack` 本来就不会带上，新装的环境第一次构建时自动生成。
 
 ## 哪些东西没变
 
@@ -349,6 +364,7 @@ node node_modules/vitepress-fast/verify-shard.mjs \
 | `bodyDiff` | 可见正文与参考构建不同的页面数 |
 | `codeBlockDiff` | `<pre>` 标记不同的页面数 |
 | `missingRefs` | HTML 引用但磁盘上不存在的资源 |
+| `links` | 检查的正文内链数与死链数 |
 | `searchChunks` | 各语言搜索 chunk 的大小 |
 | `pagesWithShiki` / `pagesWithHljs` | 实际由哪种高亮器生成的标记 |
 
@@ -361,6 +377,8 @@ node node_modules/vitepress-fast/verify-shard.mjs \
 ```bash
 npx vitepress-fast serve --dir docs/.vitepress/dist --port 4173
 ```
+
+它支持无 body 的 `HEAD`、单段 `Range` 请求（视频/字体预览返回 `206`/`416` 和 `Content-Range`）、`/dir` 到 `/dir/` 的 301 跳转并保留 query，也不会把 `/documents` 当成 `/docs` 前缀。
 
 想并排对比两种高亮，就分别构建到不同目录，再各起一个服务：
 
@@ -433,7 +451,7 @@ export default defineConfig({
 | `cacheTransforms` | `true` | 跨构建复用 Vite transform 结果 |
 | `concurrency` | `0` | `buildConcurrency` 覆盖值 |
 
-自己写脚本做分片构建时，在 `onAfterConfigResolve` 里调用 `applyToSiteConfig(siteConfig, options)`，或者直接起 CLI。
+自己写脚本做分片构建时，在 `onAfterConfigResolve` 里调用 `applyToSiteConfig(siteConfig, options)`，或者直接起 CLI。TypeScript 声明随包发布在 `index.d.ts`，覆盖全部选项。
 
 ## 许可证
 

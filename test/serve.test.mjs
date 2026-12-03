@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { createServer } from '../serve.mjs'
+
+async function withServer(fn, options = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-serve-'))
+  fs.writeFileSync(path.join(root, 'index.html'), 'hello world')
+  fs.writeFileSync(path.join(root, '404.html'), 'missing page')
+  fs.mkdirSync(path.join(root, 'guide'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'guide', 'index.html'), 'guide index')
+  fs.mkdirSync(path.join(root, 'assets'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'assets', 'a.txt'), '0123456789')
+  const server = createServer(root, options)
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    await fn(base)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+}
+
+test('serves a page and its directory index', async () => {
+  await withServer(async (base) => {
+    const home = await fetch(`${base}/`)
+    assert.equal(home.status, 200)
+    assert.equal(await home.text(), 'hello world')
+    const guide = await fetch(`${base}/guide/`)
+    assert.equal(await guide.text(), 'guide index')
+  })
+})
+
+test('HEAD returns the length without a body', async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/`, { method: 'HEAD' })
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('content-length'), '11')
+    assert.equal(await res.text(), '')
+  })
+})
+
+test('supports closed and suffix byte ranges', async () => {
+  await withServer(async (base) => {
+    const part = await fetch(`${base}/assets/a.txt`, { headers: { range: 'bytes=2-5' } })
+    assert.equal(part.status, 206)
+    assert.equal(part.headers.get('content-range'), 'bytes 2-5/10')
+    assert.equal(await part.text(), '2345')
+
+    const tail = await fetch(`${base}/assets/a.txt`, { headers: { range: 'bytes=-3' } })
+    assert.equal(tail.status, 206)
+    assert.equal(await tail.text(), '789')
+
+    const bad = await fetch(`${base}/assets/a.txt`, { headers: { range: 'bytes=99-' } })
+    assert.equal(bad.status, 416)
+  })
+})
+
+test('redirects a directory to its trailing-slash form', async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/guide`, { redirect: 'manual' })
+    assert.equal(res.status, 301)
+    assert.equal(res.headers.get('location'), '/guide/')
+    const withQuery = await fetch(`${base}/guide?x=1`, { redirect: 'manual' })
+    assert.equal(withQuery.headers.get('location'), '/guide/?x=1')
+  })
+})
+
+test('falls back to 404.html and honours a base prefix', async () => {
+  await withServer(
+    async (base) => {
+      const missing = await fetch(`${base}/nope`)
+      assert.equal(missing.status, 404)
+      assert.equal(await missing.text(), 'missing page')
+      const prefixed = await fetch(`${base}/docs/`)
+      assert.equal(prefixed.status, 200)
+      // `/documents` must not be treated as a prefixed `/docs` path.
+      const lookalike = await fetch(`${base}/documents/`)
+      assert.equal(lookalike.status, 404)
+    },
+    { base: '/docs/' }
+  )
+})
