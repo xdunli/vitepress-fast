@@ -22,6 +22,7 @@ import { resolveWorkers } from './lib/workers.mjs'
 import { vitepressInfo } from './lib/vp-compat.mjs'
 import { CACHE_VERSION } from './lib/transform-cache.mjs'
 import { createSearchContext, docsFromHtml, buildSearchIndex } from './lib/search-docs.mjs'
+import { searchSourceFingerprint } from './lib/search-fingerprint.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cwd = process.cwd()
@@ -217,39 +218,13 @@ const packagedMeta = path.join(
   vp.isV2 ? 'search-index.v2.meta.json' : 'search-index.meta.json'
 )
 
-async function sourceFingerprint(srcDir) {
-  const files = []
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.vitepress' || e.name === 'node_modules' || e.name === 'public') continue
-      const p = path.join(dir, e.name)
-      if (e.isDirectory()) walk(p)
-      else if (e.name.endsWith('.md')) files.push(p)
-    }
-  }
-  walk(srcDir)
-  files.sort()
-  const h = createHash('sha256')
-  // Read files in parallel: on a large site the sequential readFileSync
-  // loop dominates the fingerprint time. The hash itself is still
-  // sequential so the digest stays deterministic.
-  const contents = await Promise.all(files.map((f) => fs.promises.readFile(f)))
-  for (let i = 0; i < files.length; i++) {
-    h.update(path.relative(srcDir, files[i]).replace(/\\/g, '/'))
-    h.update('\0')
-    h.update(contents[i])
-    h.update('\0')
-  }
-  return h.digest('hex')
-}
-
 // Hashing every Markdown source is not cheap on a large site. The packaged
 // index check, saveIndexCache and applyIndex all need the same value: compute
 // it once per build and reuse. This also makes the index metadata describe
 // the sources the index was actually built from.
 let srcFingerprint = null
 async function getSrcFingerprint() {
-  if (srcFingerprint === null) srcFingerprint = await sourceFingerprint(cfg.srcDir)
+  if (srcFingerprint === null) srcFingerprint = await searchSourceFingerprint(cfg)
   return srcFingerprint
 }
 

@@ -19,6 +19,7 @@ import { spawn } from 'node:child_process'
 import { resolveWorkers } from './lib/workers.mjs'
 import { vitepressInfo } from './lib/vp-compat.mjs'
 import { loadInternalFns } from './lib/internals.mjs'
+import { searchSourceFingerprint } from './lib/search-fingerprint.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cwd = process.cwd()
@@ -89,32 +90,6 @@ const packagedMeta = path.join(
   vp.isV2 ? 'search-index.v2.meta.json' : 'search-index.meta.json'
 )
 
-async function sourceFingerprint(srcDir) {
-  const files = []
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name === '.vitepress' || e.name === 'node_modules' || e.name === 'public') continue
-      const p = path.join(dir, e.name)
-      if (e.isDirectory()) walk(p)
-      else if (e.name.endsWith('.md')) files.push(p)
-    }
-  }
-  walk(srcDir)
-  files.sort()
-  const h = createHash('sha256')
-  // Read files in parallel: on a large site the sequential readFileSync
-  // loop dominates the fingerprint time. The hash itself is still
-  // sequential so the digest stays deterministic.
-  const contents = await Promise.all(files.map((f) => fs.promises.readFile(f)))
-  for (let i = 0; i < files.length; i++) {
-    h.update(path.relative(srcDir, files[i]).replace(/\\/g, '/'))
-    h.update('\0')
-    h.update(contents[i])
-    h.update('\0')
-  }
-  return h.digest('hex')
-}
-
 function runSearchPrecompute(outFile) {
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -136,7 +111,7 @@ if (!indexFile && limit === 0 && fs.existsSync(packagedIndex) && fs.existsSync(p
     if (
       meta.fingerprint &&
       meta.vitepress === vp.version &&
-      meta.fingerprint === await sourceFingerprint(cfg.srcDir)
+      meta.fingerprint === await searchSourceFingerprint(cfg)
     ) {
       indexFile = packagedIndex
       log(`search index: packaged index is up to date (vitepress ${vp.version})`)
@@ -153,7 +128,7 @@ if (!indexFile) {
       fs.writeFileSync(
         packagedMeta,
         JSON.stringify({
-          fingerprint: await sourceFingerprint(cfg.srcDir),
+          fingerprint: await searchSourceFingerprint(cfg),
           vitepress: vp.version,
           generatedAt: new Date().toISOString()
         })
