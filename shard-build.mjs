@@ -521,8 +521,10 @@ if (limit === 0) {
   }
 }
 
-async function applyIndex(index, source) {
-  if (limit === 0) {
+async function applyIndex(index, source, cacheOk = true) {
+  // A partial index must never be persisted as a valid cache: the next build
+  // would reuse it and silently omit the uncaptured pages.
+  if (limit === 0 && cacheOk) {
     try {
       atomicWriteSync(packagedIndex, JSON.stringify(index))
       atomicWriteSync(packagedMeta, await saveIndexMeta())
@@ -575,8 +577,17 @@ async function buildIndexFromCapture() {
     }
     docs.push(...docsFromHtml(ctx, page, html))
   }
+  if (missing === pages.length) {
+    throw new Error(
+      `search index: no page captures found (${missing}/${pages.length} missing)`
+    )
+  }
   const index = buildSearchIndex(ctx, docs)
-  await applyIndex(index, `parent, ${docs.length} sections, ${missing} missing`)
+  await applyIndex(
+    index,
+    `parent, ${docs.length} sections, ${missing} missing`,
+    missing === 0
+  )
 }
 
 function waitForCaptures(files, timeoutMs, signal) {
