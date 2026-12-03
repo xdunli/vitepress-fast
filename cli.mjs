@@ -21,6 +21,7 @@ import { spawn } from 'node:child_process'
 import { applyToSiteConfig } from './index.mjs'
 import { resolveWorkers, describeWorkers } from './lib/workers.mjs'
 import { vitepressInfo, usesRolldown } from './lib/vp-compat.mjs'
+import { pluginTag as makePluginTag } from './lib/version.mjs'
 import {
   computeSnapshotFingerprint,
   isSnapshotValid,
@@ -69,7 +70,7 @@ const workerPlan = resolveWorkers(arg('workers', ''))
 const workers = workerPlan.workers
 const noHighlight = argv.includes('--no-highlight')
 const snapshotDir = path.resolve(arg('snapshot-dir', path.join(here, 'snapshot')))
-const pluginTag = 'vitepress-fast@0.2.0'
+const pluginTag = makePluginTag()
 
 const t0 = Date.now()
 const log = (...p) => console.log(`[vitepress-fast +${((Date.now() - t0) / 1000).toFixed(2)}s]`, ...p)

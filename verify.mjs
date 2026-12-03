@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { computeSnapshotFingerprint, readSnapshotMeta } from './lib/snapshot.mjs'
+import { pluginTag } from './lib/version.mjs'
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -18,7 +19,7 @@ const errors = []
 const meta = readSnapshotMeta(snapshotDir)
 if (!meta) errors.push('snapshot meta missing')
 else {
-  const fp = await computeSnapshotFingerprint(repoRoot, srcDir, ['vitepress-fast@0.2.0'])
+  const fp = await computeSnapshotFingerprint(repoRoot, srcDir, [pluginTag()])
   if (fp !== meta.fingerprint) errors.push('snapshot fingerprint does not match current sources')
 }
 

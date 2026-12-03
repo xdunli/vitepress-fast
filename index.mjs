@@ -12,6 +12,7 @@ import {
   stripClientScript
 } from './lib/transform-cache.mjs'
 import { usesRolldown, wrapHook, isThenable } from './lib/vp-compat.mjs'
+import { pluginTag } from './lib/version.mjs'
 
 const defaults = {
   fastChunks: true,
@@ -92,7 +93,7 @@ function siteRequireBase(siteConfig) {
 function configFingerprint(siteConfig, highlightMode = 'shiki') {
   const from = siteRequireBase(siteConfig)
   const parts = [
-    'vitepress-fast@0.2.0',
+    pluginTag(),
     process.versions.node,
     packageVersion('vitepress', from),
     packageVersion('vue', from),
