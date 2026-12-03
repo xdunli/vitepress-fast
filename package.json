@@ -11,7 +11,7 @@
     "./serve": "./serve.mjs"
   },
   "bin": {
-    "vitepress-fast": "./cli.mjs"
+    "vitepress-fast": "cli.mjs"
   },
   "files": [
     "index.mjs",

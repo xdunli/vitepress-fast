@@ -80,8 +80,11 @@ jobs:
         run: npm install --no-audit --no-fund
 
       # Re-runs are the normal case (a tag pushed twice, a manual dispatch): an already
-      # published version is skipped instead of failing the job.
-      - name: Publish to npm
+      # published version is skipped instead of failing the job. Staged publishing defers
+      # the 2FA approval to a maintainer: CI only stages the tarball, and the version goes
+      # live after someone approves it on npmjs.com (Staged Packages tab) or with
+      # `npm stage approve <stage-id>`.
+      - name: Stage to npm
         shell: bash
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -89,15 +92,15 @@ jobs:
           set -euo pipefail
           version="$(node -p "require('./package.json').version")"
           if npm view "vitepress-fast@$version" version >/dev/null 2>&1; then
-            echo "vitepress-fast@$version is already live on npm - nothing to publish"
+            echo "vitepress-fast@$version is already live on npm - nothing to stage"
             exit 0
           fi
           if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
             echo "auth: repository token"
-            npm publish --tag latest --access public --ignore-scripts
+            npm stage publish --tag latest --access public --ignore-scripts
           else
             echo "auth: OIDC trusted publishing"
-            npm publish --tag latest --access public --ignore-scripts --provenance
+            npm stage publish --tag latest --access public --ignore-scripts --provenance
           fi
 
       # Re-runs are the normal case (a tag pushed twice, a manual dispatch): an
