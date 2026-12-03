@@ -181,6 +181,7 @@ export async function linkPublicDir(src, dest) {
   // per directory; fs.promises.link is bounded by the libuv thread pool.
   const files = []
   const dirs = new Set()
+  fs.mkdirSync(dest, { recursive: true })
   const walk = (dir, rel = '') => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const from = path.join(dir, e.name)
