@@ -384,6 +384,15 @@ if (isDefaultTheme) {
     ])
   }
 }
+// applyToSiteConfig injected the --hljs stylesheet link into cfg.site.head in
+// this process. Render workers rebuild config from scratch without that hook,
+// and renderPage reads site.head at render time, so carry the link through the
+// shared state or every page loses its code-highlighting CSS.
+for (const tag of cfg.site?.head || []) {
+  if (Array.isArray(tag) && /vitepress-fast-hljs\.css$/.test(String(tag[1]?.href || ''))) {
+    additionalHeadTags.push(tag)
+  }
+}
 const metadataScript = await internals.generateMetadataScript(pageToHashMap, cfg)
 
 // Only the fields `renderPage` / `resolvePageImports` read are serialized.
