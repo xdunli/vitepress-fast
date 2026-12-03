@@ -95,7 +95,7 @@ if (!argv.includes('--no-shard')) {
     if (!force && isSnapshotValid(snapshotDir, ctx.fingerprint)) {
       const btFile = path.join(repoRoot, '.buildtime')
       const bt = fs.existsSync(btFile) ? fs.readFileSync(btFile, 'utf8').trim() : undefined
-      restoreSnapshot(snapshotDir, ctx.cfg.outDir, bt)
+      await restoreSnapshot(snapshotDir, ctx.cfg.outDir, bt)
       log(`snapshot HIT, restored ${ctx.cfg.outDir}`)
       log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
       process.exit(0)
@@ -202,7 +202,7 @@ try {
   }
 
   if (snapshotMode && !force && isSnapshotValid(snapshotDir, fingerprint)) {
-    restoreSnapshot(snapshotDir, outDir, buildTime)
+    await restoreSnapshot(snapshotDir, outDir, buildTime)
     const meta = readSnapshotMeta(snapshotDir)
     log(`snapshot HIT (${meta?.createdAt || 'unknown'}), restored ${outDir}`)
     log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
