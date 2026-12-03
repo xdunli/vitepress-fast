@@ -99,3 +99,13 @@ test('cache clean refuses a directory that is not a cache unless --force is give
   assert.equal(forced.code, 0)
   assert.equal(fs.existsSync(dir), false)
 })
+
+test('cache clean refuses a path that is a file', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-clean-file-'))
+  const file = path.join(root, 'not-a-cache')
+  fs.writeFileSync(file, 'keep')
+  const r = await run(['cache', 'clean', '--cache-dir', file])
+  assert.equal(r.code, 1)
+  assert.match(r.stderr, /not a cache directory/)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'keep')
+})

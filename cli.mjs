@@ -233,6 +233,10 @@ if (cacheCommand) {
     cwd,
     arg('cache-dir', process.env.VITEPRESS_FAST_CACHE_DIR || path.join('node_modules', '.cache', 'vitepress-fast'))
   )
+  if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) {
+    console.error(`[vitepress-fast] not a cache directory: ${dir}`)
+    process.exit(1)
+  }
   if (action === 'clean') {
     const stats = inspectCache(dir)
     const unknown = Object.keys(stats.groups).filter((name) => !isKnownCacheEntry(name))
@@ -244,7 +248,13 @@ if (cacheCommand) {
       )
       process.exit(1)
     }
-    const result = cleanCache(dir, { htmlOnly: argv.includes('--html-only') })
+    let result
+    try {
+      result = cleanCache(dir, { htmlOnly: argv.includes('--html-only') })
+    } catch (error) {
+      console.error(`[vitepress-fast] ${error.message}`)
+      process.exit(1)
+    }
     if (!result.removed) {
       console.log(`[vitepress-fast] cache is already empty: ${dir}`)
     } else {

@@ -46,3 +46,11 @@ test('cleanCache removes the whole cache and handles a missing directory', () =>
   assert.equal(fs.existsSync(root), false)
   assert.equal(cleanCache(root).removed, false)
 })
+
+test('cleanCache refuses a path that is a file', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-cache-file-'))
+  const file = path.join(root, 'not-a-cache')
+  fs.writeFileSync(file, 'keep me')
+  assert.throws(() => cleanCache(file), /non-directory/)
+  assert.equal(fs.readFileSync(file, 'utf8'), 'keep me')
+})
