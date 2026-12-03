@@ -41,6 +41,17 @@ test('configuration fingerprint is stable and reacts to theme/config changes', a
   assert.notEqual(await computeHtmlFingerprint(args), themed)
 })
 
+test('public assets do not invalidate rendered HTML', async () => {
+  const { root, cfgDir, cfg } = fixture()
+  const pluginRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-plugin-'))
+  fs.writeFileSync(path.join(pluginRoot, 'package.json'), '{"version":"0.3.0"}')
+  const args = { cwd: root, pluginRoot, cfg, vp, highlight: 'shiki', treeshake: true }
+  const first = await computeHtmlFingerprint(args)
+  fs.mkdirSync(path.join(cfgDir, 'public'), { recursive: true })
+  fs.writeFileSync(path.join(cfgDir, 'public', 'robots.txt'), 'User-agent: *\n')
+  assert.equal(await computeHtmlFingerprint(args), first)
+})
+
 test('highlight mode and output-affecting config invalidate the fingerprint', async () => {
   const { root, cfg } = fixture()
   const pluginRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-plugin-'))
