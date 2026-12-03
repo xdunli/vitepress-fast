@@ -24,6 +24,8 @@ test('inspectCache reports sizes, html generations and groups', () => {
   assert.equal(stats.htmlFiles, 2)
   assert.equal(stats.htmlBytes, 12)
   assert.equal(stats.htmlGenerations, 2)
+  assert.equal(stats.htmlGenerationBytes.fp1, 5)
+  assert.equal(stats.htmlGenerationBytes.fp2, 7)
   assert.equal(stats.groups['transform-cache.json.gz'].files, 1)
   assert.equal(stats.groups.html.files, 2)
 })
