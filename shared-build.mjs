@@ -395,7 +395,11 @@ const reduceChunk = (c) =>
     isEntry: c.isEntry,
     facadeModuleId: c.facadeModuleId,
     imports: c.imports,
-    dynamicImports: c.dynamicImports
+    dynamicImports: c.dynamicImports,
+    // MPA renderPage reads matchingChunk.code to inline the page module;
+    // dropping it makes MPA builds throw. Keep it only for MPA to avoid
+    // inflating the shared state file for normal SPA sites.
+    ...(cfg.mpa && c.type === 'chunk' ? { code: c.code } : {})
   }
 const state = {
   clientOutput: clientOutput.map(reduceChunk),
