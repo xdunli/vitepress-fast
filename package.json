@@ -1,6 +1,6 @@
 {
   "name": "vitepress-fast",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Faster VitePress builds, pages generated in parallel.",
   "author": "xdunli",
   "type": "module",

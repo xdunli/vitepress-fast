@@ -36,7 +36,23 @@ const require = createRequire(path.join(cwd, 'package.json'))
 const argv = process.argv.slice(2)
 function arg(name, fallback) {
   const i = argv.indexOf(`--${name}`)
-  return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : fallback
+  const next = argv[i + 1]
+  // A following flag is not a value: `--workers --limit 2` must not turn
+  // `--limit` into the workers value.
+  return i >= 0 && next !== undefined && !next.startsWith('--') ? next : fallback
+}
+
+// Fail loudly on invalid numeric options instead of silently falling back or
+// forwarding an absurd worker count to the build children.
+function requireInt(name, raw, min, max) {
+  const value = Number(raw)
+  if (!Number.isInteger(value) || value < min || value > max) {
+    console.error(
+      `[vitepress-fast] invalid --${name}: ${JSON.stringify(raw)} (expected integer ${min}-${max})`
+    )
+    process.exit(1)
+  }
+  return value
 }
 
 // `serve` never builds: it only needs a directory, so it runs before VitePress
@@ -48,8 +64,9 @@ if (argv[0] === 'serve') {
     console.error(`[vitepress-fast] no such directory: ${dir}`)
     process.exit(1)
   }
+  const port = requireInt('port', arg('port', '4173'), 1, 65535)
   await startServer(dir, {
-    port: arg('port', '4173'),
+    port,
     host: arg('host', '127.0.0.1'),
     base: arg('base', '/')
   })
@@ -64,9 +81,11 @@ const root = path.resolve(arg('root', path.join(cwd, 'docs')))
 const repoRoot = path.resolve(arg('repo', cwd))
 const snapshotMode = argv.includes('--snapshot') && !argv.includes('--no-snapshot')
 const force = argv.includes('--force')
-const limit = Number(arg('limit', '0')) || 0
+const limit = requireInt('limit', arg('limit', '0'), 0, 1000000)
 const outDirOverride = arg('out-dir', '')
-const workerPlan = resolveWorkers(arg('workers', ''))
+const workersRaw = arg('workers', '')
+if (workersRaw !== '') requireInt('workers', workersRaw, 1, 64)
+const workerPlan = resolveWorkers(workersRaw)
 const workers = workerPlan.workers
 const noHighlight = argv.includes('--no-highlight')
 const snapshotDir = path.resolve(arg('snapshot-dir', path.join(here, 'snapshot')))
