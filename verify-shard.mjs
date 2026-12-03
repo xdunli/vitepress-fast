@@ -20,6 +20,9 @@ const arg = (name, fallback) => {
 }
 
 const out = path.resolve(arg('out', path.join(process.cwd(), 'docs', '.vitepress', 'dist')))
+// When site.base is a subpath, asset URLs are emitted with that prefix while
+// files on disk are relative to dist. Strip it so refs compare correctly.
+const base = arg('base', '').replace(/^\/+|\/+$/g, '')
 const baselineExplicit = argv.includes('--baseline')
 const baselineArg = arg('baseline', path.join(here, 'snapshot', 'dist'))
 const baseline = fs.existsSync(baselineArg) ? path.resolve(baselineArg) : null
@@ -144,6 +147,7 @@ for (const rel of html) {
     } catch {
       ref = m[1].replace(/^\//, '')
     }
+    if (base && ref.startsWith(`${base}/`)) ref = ref.slice(base.length + 1)
     if (!fileSet.has(ref)) {
       missingRefs++
       if (missingRefs <= 5) errors.push(`missing asset: ${rel} -> ${ref}`)
@@ -155,6 +159,7 @@ console.log(
   JSON.stringify(
     {
       out,
+      base,
       baseline,
       html: html.length,
       pages: Object.keys(hashmap).length,
