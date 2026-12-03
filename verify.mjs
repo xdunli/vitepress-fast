@@ -43,10 +43,23 @@ if (empty) errors.push(`${empty} empty html files`)
 const buildTime = fs.existsSync(path.join(repoRoot, '.buildtime'))
   ? fs.readFileSync(path.join(repoRoot, '.buildtime'), 'utf8').trim()
   : ''
-const sample = path.join(outDir, 'en/2.4g/index.html')
+const footerSample = arg('footer-sample', '')
 let footer = ''
-if (fs.existsSync(sample)) {
-  const m = /Build Time ([^<]+)/.exec(fs.readFileSync(sample, 'utf8'))
+let footerFile = ''
+if (footerSample) {
+  footerFile = path.resolve(footerSample)
+} else {
+  // Discover a page that actually carries the footer instead of assuming a
+  // site-specific fixed path, which silently skipped the check on most sites.
+  for (const f of html) {
+    if (/Build Time [^<]+/.test(fs.readFileSync(f, 'utf8'))) {
+      footerFile = f
+      break
+    }
+  }
+}
+if (footerFile && fs.existsSync(footerFile)) {
+  const m = /Build Time ([^<]+)/.exec(fs.readFileSync(footerFile, 'utf8'))
   footer = m ? m[1].trim() : ''
   if (buildTime && footer !== buildTime) {
     errors.push(`footer build time ${JSON.stringify(footer)} != .buildtime ${JSON.stringify(buildTime)}`)
@@ -60,6 +73,7 @@ console.log(
       snapshotFingerprint: meta?.fingerprint?.slice(0, 12),
       buildTime,
       footer,
+      footerFile: footerFile ? path.relative(outDir, footerFile).replace(/\\/g, '/') : '',
       errors
     },
     null,
