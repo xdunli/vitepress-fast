@@ -516,13 +516,18 @@ async function applyIndex(index, source) {
 
 async function buildIndexFromCapture() {
   const merged = {}
-  for (const dir of shardDirs) {
-    const file = path.join(dir, 'search-capture.json')
-    if (!fs.existsSync(file)) continue
-    try {
-      Object.assign(merged, JSON.parse(fs.readFileSync(file, 'utf8')))
-    } catch {}
-  }
+  const captures = await Promise.all(
+    shardDirs.map(async (dir) => {
+      const file = path.join(dir, 'search-capture.json')
+      if (!fs.existsSync(file)) return {}
+      try {
+        return JSON.parse(await fs.promises.readFile(file, 'utf8'))
+      } catch {
+        return {}
+      }
+    })
+  )
+  for (const c of captures) Object.assign(merged, c)
   const ctx = createSearchContext(cfg, vp)
   const docs = []
   let missing = 0
@@ -614,11 +619,16 @@ try {
     // build can balance shards by measured cost. Prune to the current page
     // set so the file stays small as pages come and go.
     const costs = {}
-    for (const dir of shardDirs) {
-      try {
-        Object.assign(costs, JSON.parse(fs.readFileSync(path.join(dir, 'page-costs.json'), 'utf8')))
-      } catch {}
-    }
+    const shardCosts = await Promise.all(
+      shardDirs.map(async (dir) => {
+        try {
+          return JSON.parse(await fs.promises.readFile(path.join(dir, 'page-costs.json'), 'utf8'))
+        } catch {
+          return {}
+        }
+      })
+    )
+    for (const c of shardCosts) Object.assign(costs, c)
     if (Object.keys(costs).length) {
       try {
         const prune = {}
@@ -629,7 +639,7 @@ try {
     }
   }
   if (!noMerge) {
-    finalizeMerge(shardDirs, mergeState, log)
+    await finalizeMerge(shardDirs, mergeState, log)
   }
   if (limit === 0 && transformCacheEntries) {
     log(`transform cache: ${transformCacheEntries} entries`)

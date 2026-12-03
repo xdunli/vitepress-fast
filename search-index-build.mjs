@@ -34,13 +34,21 @@ if (limit > 0) cfg.pages = cfg.pages.slice(0, limit)
 
 const merged = {}
 let parts = 0
-for (let i = 0; i < shards; i++) {
-  const file = path.join(workRoot, `s${i}`, 'search-capture.json')
-  if (!fs.existsSync(file)) continue
-  try {
-    Object.assign(merged, JSON.parse(fs.readFileSync(file, 'utf8')))
-    parts++
-  } catch {}
+const captures = await Promise.all(
+  Array.from({ length: shards }, async (_, i) => {
+    const file = path.join(workRoot, `s${i}`, 'search-capture.json')
+    if (!fs.existsSync(file)) return { data: {}, count: 0 }
+    try {
+      const data = JSON.parse(await fs.promises.readFile(file, 'utf8'))
+      return { data, count: 1 }
+    } catch {
+      return { data: {}, count: 0 }
+    }
+  })
+)
+for (const { data, count } of captures) {
+  Object.assign(merged, data)
+  parts += count
 }
 
 const ctx = createSearchContext(cfg, vp)

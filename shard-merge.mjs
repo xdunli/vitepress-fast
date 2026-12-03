@@ -48,12 +48,20 @@ export function mergeShardPartial(shardDir, state, shardIndex) {
   }
 }
 
-export function finalizeMerge(shardDirs, state, log = console.log) {
+export async function finalizeMerge(shardDirs, state, log = console.log) {
   const hashmap = {}
-  for (const shardDir of shardDirs) {
-    const f = path.join(shardDir, 'dist', 'hashmap.json')
-    if (fs.existsSync(f)) Object.assign(hashmap, JSON.parse(fs.readFileSync(f, 'utf8')))
-  }
+  const shardHashmaps = await Promise.all(
+    shardDirs.map(async (shardDir) => {
+      const f = path.join(shardDir, 'dist', 'hashmap.json')
+      if (!fs.existsSync(f)) return {}
+      try {
+        return JSON.parse(await fs.promises.readFile(f, 'utf8'))
+      } catch {
+        return {}
+      }
+    })
+  )
+  for (const h of shardHashmaps) Object.assign(hashmap, h)
   fs.writeFileSync(path.join(state.finalOut, 'hashmap.json'), JSON.stringify(hashmap))
 
   // Each shard emits its own metadata chunk with only that shard's hash map,
@@ -92,8 +100,8 @@ export function finalizeMerge(shardDirs, state, log = console.log) {
 }
 
 /** Synchronous merge kept for callers that do not render concurrently. */
-export function mergeShards(shardDirs, finalOut, log = console.log) {
+export async function mergeShards(shardDirs, finalOut, log = console.log) {
   const state = createMergeState(finalOut)
   shardDirs.forEach((dir, i) => mergeShardPartial(dir, state, i))
-  return finalizeMerge(shardDirs, state, log)
+  return await finalizeMerge(shardDirs, state, log)
 }
