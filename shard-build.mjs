@@ -400,20 +400,25 @@ function runWorker(i) {
 
 // Each worker dumped the entries it rendered into its own shard directory.
 // Union them into the package cache so later builds can skip Shiki entirely.
-function mergeShikiCacheParts(dirs) {
+async function mergeShikiCacheParts(dirs) {
   const target = path.join(here, 'cache', 'shiki-cache.json.gz')
   const merged = {}
   let salt = null
   let parts = 0
-  for (const dir of dirs) {
-    const file = path.join(dir, 'shiki-cache.json.gz')
-    if (!fs.existsSync(file)) continue
-    let json
-    try {
-      json = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'))
-    } catch {
-      continue
-    }
+  // Read + gunzip + parse each worker's cache part in parallel, then merge
+  // sequentially so the first part's salt wins deterministically.
+  const shards = await Promise.all(
+    dirs.map(async (dir) => {
+      const file = path.join(dir, 'shiki-cache.json.gz')
+      if (!fs.existsSync(file)) return null
+      try {
+        return JSON.parse(zlib.gunzipSync(await fs.promises.readFile(file)).toString('utf8'))
+      } catch {
+        return null
+      }
+    })
+  )
+  for (const json of shards) {
     if (!json?.entries) continue
     if (salt === null) salt = json.salt
     if (json.salt !== salt) continue
@@ -659,7 +664,7 @@ try {
   log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
   // Authoring step, deliberately after the timing line: it only needs to run
   // when the Markdown sources changed and the cache should be refreshed.
-  if (saveShikiCache) mergeShikiCacheParts(shardDirs)
+  if (saveShikiCache) await mergeShikiCacheParts(shardDirs)
   if (!keep) {
     // Delete in the background: ~1.6 GB of shard temp trees would otherwise
     // add ~10 s to the user-visible build time. The startup sweeper removes
