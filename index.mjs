@@ -162,31 +162,42 @@ function patchGitTimestamps(siteConfig) {
   }
 }
 
-export function linkPublicDir(src, dest) {
+export async function linkPublicDir(src, dest) {
   if (!fs.existsSync(src)) return { linked: 0, copied: 0 }
   let linked = 0
   let copied = 0
+  // Walk synchronously (readdir is cheap), then link in parallel: on a
+  // large public dir the per-file linkSync plus a recursive mkdirSync
+  // per file dominates. Directory creation is deduplicated to one call
+  // per directory; fs.promises.link is bounded by the libuv thread pool.
+  const files = []
+  const dirs = new Set()
   const walk = (dir, rel = '') => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const from = path.join(dir, e.name)
       const to = path.join(dest, rel, e.name)
       if (e.isDirectory()) {
-        fs.mkdirSync(to, { recursive: true })
+        dirs.add(to)
         walk(from, path.join(rel, e.name))
       } else {
-        fs.mkdirSync(path.dirname(to), { recursive: true })
-        try {
-          fs.rmSync(to, { force: true })
-          fs.linkSync(from, to)
-          linked++
-        } catch {
-          fs.copyFileSync(from, to)
-          copied++
-        }
+        files.push({ from, to })
       }
     }
   }
   walk(src)
+  for (const d of dirs) fs.mkdirSync(d, { recursive: true })
+  await Promise.all(
+    files.map(async ({ from, to }) => {
+      try {
+        fs.rmSync(to, { force: true })
+        await fs.promises.link(from, to)
+        linked++
+      } catch {
+        await fs.promises.copyFile(from, to)
+        copied++
+      }
+    })
+  )
   return { linked, copied }
 }
 
@@ -769,7 +780,7 @@ export function vitepressFast(options = {}) {
       return null
     },
 
-    closeBundle() {
+    async closeBundle() {
       const clientResolved = state.clientResolved || state.resolved
       // The search index only needs the client build's Markdown SFCs. Write
       // them as soon as that build finishes so the parent can build the index
@@ -809,7 +820,7 @@ export function vitepressFast(options = {}) {
       ) {
         state.publicDone = true
         const t = performance.now()
-        const result = linkPublicDir(
+        const result = await linkPublicDir(
           path.join(state.siteConfig.srcDir, 'public'),
           clientResolved.build.outDir
         )

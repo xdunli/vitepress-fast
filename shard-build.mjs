@@ -621,7 +621,7 @@ try {
   if (!noMerge) {
     publicPromise = (async () => {
       const t = Date.now()
-      const r = linkPublicDir(path.join(cfg.srcDir, 'public'), outDir)
+      const r = await linkPublicDir(path.join(cfg.srcDir, 'public'), outDir)
       log(
         `public: ${r.linked} linked, ${r.copied} copied (${((Date.now() - t) / 1000).toFixed(2)}s)`
       )
