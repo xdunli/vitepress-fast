@@ -881,6 +881,9 @@ export function vitepressFast(options = {}) {
   if (opts.profile) {
     for (const hook of ['resolveId', 'load', 'transform']) {
       const original = plugin[hook]
+      // Only wrap hooks the plugin actually defines. Wrapping a missing hook
+      // would install a function that throws when Vite calls it.
+      if (typeof original !== 'function') continue
       plugin[hook] = function (...args) {
         const t = performance.now()
         try {
