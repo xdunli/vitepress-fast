@@ -42,6 +42,18 @@ test('HEAD returns the length without a body', async () => {
   })
 })
 
+test('returns 304 for a matching ETag', async () => {
+  await withServer(async (base) => {
+    const first = await fetch(`${base}/`)
+    const etag = first.headers.get('etag')
+    assert.ok(etag)
+    const second = await fetch(`${base}/`, { headers: { 'if-none-match': etag } })
+    assert.equal(second.status, 304)
+    assert.equal(await second.text(), '')
+    assert.equal(second.headers.get('etag'), etag)
+  })
+})
+
 test('supports closed and suffix byte ranges', async () => {
   await withServer(async (base) => {
     const part = await fetch(`${base}/assets/a.txt`, { headers: { range: 'bytes=2-5' } })

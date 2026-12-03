@@ -408,7 +408,7 @@ node node_modules/vitepress-fast/verify-shard.mjs \
 npx vitepress-fast serve --dir docs/.vitepress/dist --port 4173
 ```
 
-它支持无 body 的 `HEAD`、单段 `Range` 请求（视频/字体预览返回 `206`/`416` 和 `Content-Range`）、`/dir` 到 `/dir/` 的 301 跳转并保留 query 和配置的 base 前缀；`GET`/`HEAD` 以外的方法返回 `405` 和 `Allow: GET, HEAD`，也不会把 `/documents` 当成 `/docs` 前缀。
+它支持无 body 的 `HEAD`、单段 `Range` 请求（视频/字体预览返回 `206`/`416` 和 `Content-Range`），对匹配 `If-None-Match` 的请求返回弱 `ETag` 和 `304`；`/dir` 到 `/dir/` 的 301 跳转会保留 query 和配置的 base 前缀；`GET`/`HEAD` 以外的方法返回 `405` 和 `Allow: GET, HEAD`，也不会把 `/documents` 当成 `/docs` 前缀。
 
 想并排对比两种高亮，就分别构建到不同目录，再各起一个服务：
 

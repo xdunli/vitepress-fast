@@ -410,7 +410,7 @@ The package includes a tiny dependency-free static server, so you can inspect a 
 npx vitepress-fast serve --dir docs/.vitepress/dist --port 4173
 ```
 
-It serves `HEAD` without a body, honours single-range `Range` requests (`206` / `416` with `Content-Range`) for video and font previews, redirects `/dir` to `/dir/` while keeping the query string and the configured base prefix, rejects methods other than `GET` / `HEAD` with `405` and `Allow: GET, HEAD`, and never treats `/documents` as a prefixed `/docs` path.
+It serves `HEAD` without a body, honours single-range `Range` requests (`206` / `416` with `Content-Range`) for video and font previews, returns a weak `ETag` and `304` for matching `If-None-Match` requests, redirects `/dir` to `/dir/` while keeping the query string and the configured base prefix, rejects methods other than `GET` / `HEAD` with `405` and `Allow: GET, HEAD`, and never treats `/documents` as a prefixed `/docs` path.
 
 To compare two highlighters side by side, build them into separate directories and serve both:
 

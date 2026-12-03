@@ -50,11 +50,26 @@ export function createServer(root, options = {}) {
       return
     }
     const size = stat.size
+    const etag = `W/"${Math.floor(stat.mtimeMs).toString(16)}-${size.toString(16)}"`
     const headers = {
       'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
       'content-length': String(size),
       'accept-ranges': 'bytes',
-      'cache-control': 'no-store'
+      'cache-control': 'no-store',
+      etag
+    }
+    if (status === 200) {
+      const ifNoneMatch = req.headers['if-none-match']
+      if (ifNoneMatch) {
+        const matches = ifNoneMatch
+          .split(',')
+          .map((tag) => tag.trim().replace(/^W\//, ''))
+          .some((tag) => tag === '*' || tag === etag.replace(/^W\//, ''))
+        if (matches) {
+          res.writeHead(304, { etag, 'cache-control': 'no-store' }).end()
+          return
+        }
+      }
     }
     let start = 0
     let end = size - 1
