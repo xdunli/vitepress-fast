@@ -20,9 +20,13 @@ const arg = (name, fallback) => {
 }
 
 const out = path.resolve(arg('out', path.join(process.cwd(), 'docs', '.vitepress', 'dist')))
+const baselineExplicit = argv.includes('--baseline')
 const baselineArg = arg('baseline', path.join(here, 'snapshot', 'dist'))
 const baseline = fs.existsSync(baselineArg) ? path.resolve(baselineArg) : null
 const errors = []
+// An explicitly requested baseline must exist; otherwise every comparison is
+// skipped and the script would report a false pass.
+if (baselineExplicit && !baseline) errors.push(`baseline missing: ${baselineArg}`)
 
 const walk = (dir, base = dir, outList = []) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -37,15 +41,24 @@ const files = walk(out)
 const html = files.filter((f) => f.endsWith('.html'))
 const apps = files.filter((f) => /^assets\/app\..*\.js$/.test(f))
 const search = files.filter((f) => /^assets\/chunks\/@localSearchIndex/.test(f))
-const hashmap = JSON.parse(fs.readFileSync(path.join(out, 'hashmap.json'), 'utf8'))
+let hashmap = {}
+try {
+  hashmap = JSON.parse(fs.readFileSync(path.join(out, 'hashmap.json'), 'utf8'))
+} catch {
+  errors.push('hashmap.json missing or invalid')
+}
 
 if (!fs.existsSync(path.join(out, '404.html'))) errors.push('404.html missing')
 if (!fs.existsSync(path.join(out, 'assets/chunks'))) errors.push('chunks dir missing')
 if (!html.length) errors.push('no HTML files')
+if (baseline && !Object.keys(hashmap).length) errors.push('hashmap.json has no pages')
 
+// A healthy small site can have an index well below 1 MB; only flag chunks
+// that are effectively empty. Override with --min-search-bytes if needed.
+const minSearchBytes = Number(arg('min-search-bytes', '100')) || 100
 for (const f of search) {
   const size = fs.statSync(path.join(out, f)).size
-  if (size < 1_000_000) errors.push(`search chunk too small: ${f} (${size})`)
+  if (size < minSearchBytes) errors.push(`search chunk too small: ${f} (${size})`)
 }
 
 const normalize = (s) => s.replace(/Build Time [^<]*/g, 'Build Time X')
