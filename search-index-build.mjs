@@ -67,6 +67,18 @@ fs.mkdirSync(path.dirname(outFile), { recursive: true })
 const tmp = `${outFile}.${process.pid}.tmp`
 fs.writeFileSync(tmp, JSON.stringify(index))
 fs.renameSync(tmp, outFile)
-console.log(
+const line =
   `[search-index] pages=${cfg.pages.length} sections=${docs.length} missing=${missing} parts=${parts} bytes=${fs.statSync(outFile).size}`
-)
+console.log(line)
+if (missing > 0) {
+  // A partial miss can be legitimate (e.g. pages restored from the HTML
+  // cache never run the markdown transform), but it must never be silent:
+  // those pages simply will not appear in local search.
+  console.warn(`[search-index] WARNING: ${missing} page(s) have no capture and are not indexed`)
+}
+if (parts === 0 && cfg.pages.length > 0) {
+  // No worker produced a capture at all. Fail so the parent falls back to
+  // its in-process index build instead of shipping an empty index.
+  console.error('[search-index] no search captures were produced')
+  process.exitCode = 1
+}
