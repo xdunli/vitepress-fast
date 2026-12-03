@@ -469,12 +469,10 @@ async function mergeTransformCacheParts(dirs) {
     Object.assign(entries, data.entries)
   }
   if (fingerprint === null) return
-  try {
-    const cur = JSON.parse(zlib.gunzipSync(await fs.promises.readFile(target)).toString('utf8'))
-    if (cur.version === CACHE_VERSION && cur.fingerprint === fingerprint) {
-      Object.assign(entries, cur.entries)
-    }
-  } catch {}
+  // Every worker seeds its cache from this same package file at startup,
+  // so each part already contains the full base entries plus that worker's
+  // additions. Unioning the parts is complete; re-reading and re-parsing
+  // the multi-MB target here would only duplicate work.
   try {
     const payload = zlib.gzipSync(
       Buffer.from(JSON.stringify({ version: CACHE_VERSION, fingerprint, entries })),
