@@ -11,10 +11,9 @@
 
 import { createRequire } from 'node:module'
 import { pathToFileURL, fileURLToPath } from 'node:url'
-import { createHash } from 'node:crypto'
 import path from 'node:path'
 import fs from 'node:fs'
-import { spawn, execFileSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import zlib from 'node:zlib'
 import { createMergeState, mergeShardPartial, finalizeMerge } from './shard-merge.mjs'
 import { linkPublicDir } from './index.mjs'
@@ -24,6 +23,7 @@ import { CACHE_VERSION } from './lib/transform-cache.mjs'
 import { cacheReadPath } from './lib/cache-dir.mjs'
 import { createSearchContext, docsFromHtml, buildSearchIndex } from './lib/search-docs.mjs'
 import { searchSourceFingerprint } from './lib/search-fingerprint.mjs'
+import { computeHtmlFingerprint } from './lib/html-fingerprint.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cwd = process.cwd()
@@ -48,7 +48,8 @@ const cacheTransforms = argv.includes('--cache-transforms')
     ? false
     : undefined
 const keep = argv.includes('--keep')
-const htmlCache = argv.includes('--html-cache')
+const noFast = argv.includes('--no-fast')
+const htmlCache = argv.includes('--html-cache') && !noFast
 const noMerge = argv.includes('--no-merge')
 const siteRoot = path.resolve(arg('root', path.join(cwd, 'docs')))
 const cacheDir = path.resolve(
@@ -167,48 +168,19 @@ if (!vp.isV2 && process.env.VITEPRESS_FAST_PARALLEL_SHARDS === '1') {
 }
 let htmlFp = ''
 if (htmlCache) {
-  const h = createHash('sha256')
-  h.update('vitepress-fast-html-cache-v2')
-  h.update(`|vitepress@${vp.version}`)
-  try {
-    h.update(`|plugin@${JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version}`)
-  } catch {}
-  try {
-    h.update(fs.readFileSync(path.join(cwd, 'package.json')))
-  } catch {}
-  try {
-    h.update(
-      `|git@${execFileSync('git', ['rev-parse', 'HEAD'], {
-        cwd,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore']
-      }).trim()}`
-    )
-  } catch {}
-  const cfgDir = path.dirname(cfg.configPath)
-  // Collect all file paths first, then read in parallel; hash sequentially
-  // so the digest stays deterministic. Same pattern as sourceFingerprint.
-  const filePaths = []
-  const collect = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (['dist', 'cache', '.temp', 'node_modules'].includes(e.name)) continue
-      const p = path.join(dir, e.name)
-      if (e.isDirectory()) collect(p)
-      else filePaths.push(p)
-    }
+  if (vp.isV2) {
+    log('html cache: disabled on VitePress 2 (Rolldown)')
+  } else {
+    htmlFp = await computeHtmlFingerprint({
+      cwd,
+      pluginRoot: here,
+      cfg,
+      vp,
+      highlight: noHighlight ? 'none' : hljs ? 'hljs' : 'shiki',
+      treeshake: !argv.includes('--no-treeshake')
+    })
+    log(`html cache: on (fp=${htmlFp.slice(0, 12)})`)
   }
-  try {
-    collect(cfgDir)
-    const contents = await Promise.all(filePaths.map((p) => fs.promises.readFile(p).catch(() => null)))
-    for (let i = 0; i < filePaths.length; i++) {
-      if (contents[i] === null) continue
-      h.update(path.relative(cfgDir, filePaths[i]).replace(/\\/g, '/'))
-      h.update('\0')
-      h.update(contents[i])
-    }
-  } catch {}
-  htmlFp = h.digest('hex')
-  log(`html cache: on (fp=${htmlFp.slice(0, 12)})`)
 }
 
 const packagedIndex = path.join(
@@ -365,6 +337,7 @@ function runWorker(i) {
     if (cacheTransforms === false) args.push('--no-cache-transforms')
     if (argv.includes('--profile')) args.push('--profile')
     if (argv.includes('--no-treeshake')) args.push('--no-treeshake')
+    if (noFast) args.push('--no-fast')
     const concurrency = arg('concurrency', '')
     if (concurrency) args.push('--concurrency', concurrency)
     const env = {

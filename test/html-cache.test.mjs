@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { makeHtmlCache } from '../lib/html-cache.mjs'
+
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-html-cache-'))
+  const srcDir = path.join(root, 'docs')
+  const outDir = path.join(root, 'dist')
+  fs.mkdirSync(srcDir, { recursive: true })
+  fs.mkdirSync(outDir, { recursive: true })
+  fs.writeFileSync(path.join(srcDir, 'page.md'), '# page')
+  const config = {
+    srcDir,
+    outDir,
+    site: { base: '/docs/' },
+    rewrites: { map: {}, inv: {} }
+  }
+  return { root, srcDir, outDir, config }
+}
+
+test('cache hit rewrites build-specific URLs and restores social icons', () => {
+  const { root, srcDir, outDir, config } = fixture()
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), 'f'.repeat(64), {
+    buildTime: '2026-12-04'
+  })
+  const html = `<!doctype html><html><head>
+<link rel="preload stylesheet" href="/old/assets/style.OLD.css" as="style">
+<script type="module" src="/old/assets/app.OLD.js"></script>
+<link rel="preload" href="/old/assets/inter-roman-latin.OLD.woff2" as="font" type="font/woff2" crossorigin="">
+    <link rel="modulepreload" href="/old/assets/chunks/old.js">
+    <link rel="modulepreload" href="/old/assets/chunks/old2.js">
+    <script id="check-dark-mode">/* appearance */</script>
+</head><body><span class="vpi-social-github"></span><footer>Build Time old</footer></body></html>`
+  fs.writeFileSync(path.join(outDir, 'page.html'), html)
+  cache.save('page.md', config)
+
+  const usedIcons = new Set()
+  const pageChunk = {
+    type: 'chunk',
+    fileName: 'assets/page.NEW.js',
+    facadeModuleId: path.join(srcDir, 'page.md'),
+    imports: []
+  }
+  const ctx = {
+    result: { output: [pageChunk] },
+    appChunk: { fileName: 'assets/app.NEW.js', imports: ['assets/chunks/theme.NEW.js'] },
+    cssChunk: { fileName: 'assets/style.NEW.css' },
+    metadataScript: { html: '<script src="/docs/assets/metadata.NEW.js"></script>' },
+    additionalHeadTags: [['link', { rel: 'preload', href: '/docs/assets/font.NEW.woff2', as: 'font' }]],
+    usedIcons
+  }
+  fs.rmSync(path.join(outDir, 'page.html'))
+  assert.equal(cache.apply('page.md', config, ctx), true)
+  const out = fs.readFileSync(path.join(outDir, 'page.html'), 'utf8')
+  assert.match(out, /\/docs\/assets\/app\.NEW\.js/)
+  assert.match(out, /\/docs\/assets\/style\.NEW\.css/)
+  assert.match(out, /\/docs\/assets\/font\.NEW\.woff2/)
+  assert.match(out, /\/docs\/assets\/chunks\/theme\.NEW\.js/)
+  assert.match(out, /\/docs\/assets\/page\.NEW\.lean\.js/)
+  assert.match(out, /Build Time 2026-12-04/)
+  assert.ok(usedIcons.has('github'))
+  // The preload block keeps its original position and leaves no blank gaps.
+  assert.match(
+    out,
+    /crossorigin="">\n    <link rel="modulepreload" href="\/docs\/assets\/chunks\/theme\.NEW\.js">\n    <link rel="modulepreload" href="\/docs\/assets\/page\.NEW\.lean\.js">\n    <script id="check-dark-mode">/
+  )
+  assert.doesNotMatch(out, /\n[ \t]*\n[ \t]*\n/)
+})
+
+test('cache misses when page source changes and for unknown pages', () => {
+  const { root, outDir, config } = fixture()
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), 'e'.repeat(64))
+  fs.writeFileSync(path.join(outDir, 'page.html'), '<html><head></head><body>old</body></html>')
+  cache.save('page.md', config)
+  assert.equal(cache.apply('page.md', config, {}), true)
+  fs.writeFileSync(path.join(config.srcDir, 'page.md'), '# changed')
+  assert.equal(cache.apply('page.md', config, {}), false)
+  assert.equal(cache.apply('missing.md', config, {}), false)
+})
+
+test('a truncated cache entry is discarded instead of served', () => {
+  const { root, outDir, config } = fixture()
+  const cacheRoot = path.join(root, 'cache', 'd'.repeat(16))
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), 'd'.repeat(64))
+  fs.writeFileSync(path.join(outDir, 'page.html'), '<html><head></head><body>ok</body></html>')
+  cache.save('page.md', config)
+  const file = fs.readdirSync(cacheRoot).find((name) => name.endsWith('.html'))
+  assert.ok(file)
+  fs.writeFileSync(path.join(cacheRoot, file), '<html><head>')
+  assert.equal(cache.apply('page.md', config, {}), false)
+  assert.equal(fs.existsSync(path.join(cacheRoot, file)), false)
+})
+
+test('a Map usedIcons collector also receives restored icons', () => {
+  const { root, outDir, config } = fixture()
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), 'c'.repeat(64))
+  fs.writeFileSync(
+    path.join(outDir, 'page.html'),
+    '<html><head></head><body><span class="vpi-social-github"></span></body></html>'
+  )
+  cache.save('page.md', config)
+  const usedIcons = new Map()
+  assert.equal(cache.apply('page.md', config, { usedIcons }), true)
+  assert.equal(usedIcons.has('github'), true)
+})

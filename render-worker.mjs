@@ -9,6 +9,8 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { loadInternalFns } from './lib/internals.mjs'
+import { makeHtmlCache } from './lib/html-cache.mjs'
+import { usesRolldown } from './lib/vp-compat.mjs'
 
 const cwd = process.cwd()
 process.env.NODE_ENV = 'production'
@@ -30,6 +32,9 @@ const tempDir = path.resolve(arg('temp', ''))
 const cacheDir = path.resolve(arg('cache', ''))
 const stateFile = path.resolve(arg('state', ''))
 const iconsFile = arg('icons', '')
+const htmlCacheDir = arg('html-cache-dir', '')
+const htmlFp = arg('html-fp', '')
+const concurrency = Number(arg('concurrency', '0')) || 0
 
 const started = Date.now()
 const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'))
@@ -41,19 +46,44 @@ cfg.outDir = outDir
 cfg.tempDir = tempDir
 cfg.cacheDir = cacheDir
 cfg.ignoreDeadLinks = true
+if (concurrency > 0) cfg.buildConcurrency = concurrency
 const allPages = cfg.pages.slice()
 const selected = limit > 0 ? allPages.slice(0, limit) : allPages
 cfg.pages = selected.filter((_, i) => i % total === shard)
+
+const htmlCache =
+  htmlCacheDir && htmlFp && !usesRolldown()
+    ? makeHtmlCache(cfg, htmlCacheDir, htmlFp)
+    : null
 
 const { render } = await import(pathToFileURL(path.join(tempDir, 'app.js')).href)
 const usedIcons = new Set()
 const result = { output: state.clientOutput }
 const pages = [...(shard === 0 ? ['404.md'] : []), ...cfg.pages]
+let cacheHits = 0
+let cacheMisses = 0
 for (const page of pages) {
+  const pageId = cfg.rewrites.map[page] || page
+  const hit =
+    htmlCache &&
+    htmlCache.apply(pageId, cfg, {
+      result,
+      appChunk: state.appChunk,
+      cssChunk: state.cssChunk,
+      pageToHashMap: state.pageToHashMap,
+      metadataScript: state.metadataScript,
+      additionalHeadTags: state.additionalHeadTags,
+      usedIcons
+    })
+  if (hit) {
+    cacheHits++
+    continue
+  }
+  cacheMisses++
   await renderPage(
     render,
     cfg,
-    cfg.rewrites.map[page] || page,
+    pageId,
     result,
     state.appChunk,
     state.cssChunk,
@@ -63,6 +93,7 @@ for (const page of pages) {
     state.additionalHeadTags,
     usedIcons
   )
+  htmlCache?.save(pageId, cfg)
 }
 
 if (iconsFile) {
@@ -71,5 +102,6 @@ if (iconsFile) {
 console.log(
   `[vp-fast render ${shard + 1}/${total}] ${pages.length} pages in ${(
     (Date.now() - started) / 1000
-  ).toFixed(2)}s`
+  ).toFixed(2)}s` +
+    (htmlCache ? ` (html cache: ${cacheHits} hit, ${cacheMisses} miss)` : '')
 )

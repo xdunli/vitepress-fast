@@ -32,6 +32,7 @@ VitePress 默认在单个 Node 进程里渲染整站。`vitepress-fast` 把页�
 - [版本兼容](#版本兼容)
 - [用法](#用法)
 - [代码高亮](#代码高亮)
+- [HTML 缓存](#html-缓存)
 - [转换缓存](#转换缓存)
 - [分片是怎么做的](#分片是怎么做的)
 - [分片数怎么定](#分片数怎么定)
@@ -187,12 +188,13 @@ vitepress-fast [选项]
 | `--shared` | 开 | 只打包一次再分片渲染（默认；只保留一份客户端 runtime，SPA 跳转才正常） |
 | `--externalize` | 关 | 实验功能：外壳一次 + 每分片 page chunk + SSR（隐含 `--shared`） |
 | `--no-parallel` | 关 | 关闭 client/server 并行补丁 |
-| `--no-fast` | 关 | 关闭所有构建期优化 |
+| `--no-fast` | 关 | 关闭插件的构建期优化（缓存包装、tree-shaking 调整、快速 Git 时间戳） |
 | `--no-treeshake` | 关 | 关闭 Rollup tree-shaking（外壳打包更快；部分站点 JS 会变大） |
 | `--concurrency <n>` | VitePress 默认 | SSR 渲染并发数 |
 | `--profile` | 关 | 打印各 Vite hook 耗时 |
 | `--report <file>` | — | 输出机器可读的 JSON 构建报告 |
 | `--check-links` | 关 | 正文里有死链时让构建失败 |
+| `--check-anchors` | 关 | 同时校验 `#fragment` 锚点（隐含 `--check-links`） |
 | `--limit <n>` | `0` | 只构建前 N 页，用于冒烟测试 |
 | `--keep` | 关 | 保留各分片目录 |
 | `--no-merge` | 关 | 分片跑完就停，不合并 |
@@ -250,6 +252,33 @@ vitepress-fast                      # 平时跑，直接读缓存
 
 缓存以 `(代码, 语言, 属性, VitePress 版本, Shiki 版本, 主题)` 为键，改了片段自然就未命中。想重来就删掉这个文件。
 
+## HTML 缓存
+
+`--html-cache` 把每页渲染好的 HTML 存到 `<cache-dir>/html/`，页面源码和所有会影响输出的输入都没变时直接跳过 SSR。默认共享 bundle、旧 `--shard` 路径和 `--no-shard` 单进程路径都支持（单进程会把它和 client/server 并行补丁合在同一个 VitePress 副本里）；VitePress 2 / Rolldown 下会打印 `html cache: disabled` 并回退到普通构建。
+
+命中不是简单拷文件。缓存键包含：
+
+- 页面 Markdown 源码；
+- VitePress、插件、Git HEAD 和 `package.json` 版本；
+- `base`、`cleanUrls`、`assetsDir`、`mpa`、`srcDir`；
+- 高亮模式（`shiki` / `hljs` / `none`）和 tree-shaking 开关；
+- 完整的 `.vitepress` 配置/主题目录，以及从目录外导入的 `configDeps`。
+
+命中时会重写 app/style/font URL、`modulepreload` 列表、metadata 脚本和页脚 Build Time，并从缓存 HTML 里恢复社交图标，保证 `vp-icons.css` 不缺图标。其余内容和重新渲染逐字节一致（测试会对比“全新构建 / 首次写缓存 / 第二次命中”三份输出）。没有源文件的页面（例如合成的 `404.html`）始终正常渲染。
+
+这个缓存默认关闭，因为它会跳过 VitePress 的 SSR 钩子。如果主题在 `transformHtml` / `postRender` 里注入请求相关或时间相关的 HTML，就不要开。构建后的链接和锚点检查仍然读取最终 `dist/`，所以 `--check-links --check-anchors` 可以和缓存一起用。
+
+旧缓存代次不会自动删除，用内置命令查看和清理：
+
+```bash
+vitepress-fast cache info                 # 文件数、字节数、HTML 代次
+vitepress-fast cache info --json          # 机器可读
+vitepress-fast cache clean --html-only    # 只清 HTML 缓存
+vitepress-fast cache clean                # 清空整个 vitepress-fast 缓存
+```
+
+两个命令都支持 `--cache-dir <dir>`；目录还不存在时 `cache info` 也会正常退出（退出码 0）。`cache clean` 发现目录里有非缓存文件会拒绝删除，除非显式加 `--force`，避免手误写错缓存路径删掉项目目录。
+
 ## 转换缓存
 
 VitePress 在每个分片里会把每个 Markdown 页面转换成 Vue SFC **两次**：一次给 client bundle，一次给 server bundle。转换缓存按 `(页面路径, 源码, 配置指纹, 高亮模式)` 保存结果：
@@ -284,7 +313,7 @@ CI 里可以把 `node_modules/.cache/vitepress-fast/transform-cache.json.gz` 作
 5. `shard-merge.mjs` 把各分片目录硬链接进 `dist/`，合并 `hashmap.json`，重写 metadata chunk，并重写每页内联的 `window.__VP_HASH_MAP__`，旧版分片路径下客户端也能跳到所有页面。
 6. 计时结束后，分片目录由独立进程清理，不会算进构建耗时。
 
-分片模式下 VitePress 自带的 dead-link 检查会被关闭（worker 只认识自己的页面），构建完成后用 `--check-links` 校验正文内链：只扫每页 `<main>`，支持 `base`、`cleanUrls`、锚点和相对链接，发现死链以非零码退出。`verify-shard.mjs` 也会跑同一套检查并输出 `links` 统计（`--no-links` 可关闭）。
+分片模式下 VitePress 自带的 dead-link 检查会被关闭（worker 只认识自己的页面），构建完成后用 `--check-links` 校验正文内链：只扫每页 `<main>`，支持 `base`、`cleanUrls`、锚点和相对链接，发现死链以非零码退出。再加 `--check-anchors` 会把 `#fragment` 锚点也解析到生成的 HTML 上，报告里分别统计死链和坏锚点。`verify-shard.mjs` 也会跑同一套检查并支持 `--check-anchors`（`--no-links` 可关闭）。
 
 public 文件只在父进程里链接一次（在 worker 渲染的同时），分片本身不再复制或链接 `public/`。
 
@@ -364,7 +393,7 @@ node node_modules/vitepress-fast/verify-shard.mjs \
 | `bodyDiff` | 可见正文与参考构建不同的页面数 |
 | `codeBlockDiff` | `<pre>` 标记不同的页面数 |
 | `missingRefs` | HTML 引用但磁盘上不存在的资源 |
-| `links` | 检查的正文内链数与死链数 |
+| `links` | 检查的正文内链数与死链数；加 `--check-anchors` 时另外统计锚点目标 |
 | `searchChunks` | 各语言搜索 chunk 的大小 |
 | `pagesWithShiki` / `pagesWithHljs` | 实际由哪种高亮器生成的标记 |
 
@@ -378,7 +407,7 @@ node node_modules/vitepress-fast/verify-shard.mjs \
 npx vitepress-fast serve --dir docs/.vitepress/dist --port 4173
 ```
 
-它支持无 body 的 `HEAD`、单段 `Range` 请求（视频/字体预览返回 `206`/`416` 和 `Content-Range`）、`/dir` 到 `/dir/` 的 301 跳转并保留 query，也不会把 `/documents` 当成 `/docs` 前缀。
+它支持无 body 的 `HEAD`、单段 `Range` 请求（视频/字体预览返回 `206`/`416` 和 `Content-Range`）、`/dir` 到 `/dir/` 的 301 跳转并保留 query 和配置的 base 前缀；`GET`/`HEAD` 以外的方法返回 `405` 和 `Allow: GET, HEAD`，也不会把 `/documents` 当成 `/docs` 前缀。
 
 想并排对比两种高亮，就分别构建到不同目录，再各起一个服务：
 

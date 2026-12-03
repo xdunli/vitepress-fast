@@ -32,6 +32,7 @@ Every run starts from an empty cache and a clean output directory, the same way 
 - [Compatibility](#compatibility)
 - [Usage](#usage)
 - [Syntax highlighting](#syntax-highlighting)
+- [HTML cache](#html-cache)
 - [Transform cache](#transform-cache)
 - [How sharding works](#how-sharding-works)
 - [How many workers](#how-many-workers)
@@ -189,12 +190,13 @@ vitepress-fast [options]
 | `--shared` | on | Bundle once and render shards from it (default; keeps a single client runtime so SPA navigation works) |
 | `--externalize` | off | Experimental: client shell once + per-shard page chunks + SSR (implies `--shared`) |
 | `--no-parallel` | off | Disable the parallel client/server patch |
-| `--no-fast` | off | Disable all build-time optimizations |
+| `--no-fast` | off | Disable plugin build-time optimizations (cache wrappers, tree-shaking tweaks, fast Git timestamps) |
 | `--no-treeshake` | off | Skip Rollup tree-shaking (faster shell bundle; may enlarge JS on some sites) |
 | `--concurrency <n>` | VitePress default | SSR render concurrency |
 | `--profile` | off | Print per-hook timings |
 | `--report <file>` | — | Write a machine-readable JSON build summary |
 | `--check-links` | off | Fail the build when a page links to a missing page |
+| `--check-anchors` | off | Also validate `#fragment` targets (implies `--check-links`) |
 | `--limit <n>` | `0` | Build only the first N pages (smoke tests) |
 | `--keep` | off | Keep the per-shard directories |
 | `--no-merge` | off | Stop after the shards finish |
@@ -252,6 +254,33 @@ vitepress-fast                      # normal run, reads the cache
 
 The cache is keyed by `(code, language, attributes, VitePress version, Shiki version, theme)`, so editing a snippet simply misses. Delete the file to start over.
 
+## HTML cache
+
+`--html-cache` stores each page's rendered HTML under `<cache-dir>/html/` and skips SSR when the page source and every output-affecting input are unchanged. It works on the default shared bundle, the legacy `--shard` path and `--no-shard` (the single-process path combines it with the parallel client/server patch); on VitePress 2 / Rolldown it prints `html cache: disabled` and falls back to a normal build.
+
+A cache hit is not a blind file copy. The cached page is keyed by:
+
+- the page's Markdown source;
+- VitePress, plugin, Git HEAD and `package.json` versions;
+- `base`, `cleanUrls`, `assetsDir`, `mpa` and `srcDir`;
+- the highlight mode (`shiki` / `hljs` / `none`) and tree-shaking setting;
+- the complete `.vitepress` config/theme tree and any `configDeps` imported from outside it.
+
+On a hit the build rewrites the app/style/font URLs, the `modulepreload` list, the metadata script and the footer Build Time, and restores social icons from the stored markup so `vp-icons.css` stays complete. Everything else is byte-identical to a fresh render (the test suite compares a fresh build, the first cache write and a second cache hit). Pages without a source file, such as the synthetic `404.html`, are always rendered normally.
+
+The cache is opt-in because it skips VitePress' SSR hooks. If your theme injects request-specific or time-specific HTML in `transformHtml` / `postRender`, leave it off. Internal link and anchor checks still read the final `dist/`, so `--check-links --check-anchors` work with cached pages.
+
+Old cache generations are not deleted automatically. Inspect and clean them with the built-in cache commands:
+
+```bash
+vitepress-fast cache info                 # files, bytes, HTML generations
+vitepress-fast cache info --json          # machine-readable
+vitepress-fast cache clean --html-only    # drop only the HTML cache
+vitepress-fast cache clean                # drop the whole vitepress-fast cache
+```
+
+Both commands accept `--cache-dir <dir>`; `cache info` exits 0 even when the directory does not exist yet. `cache clean` refuses a directory that contains non-cache files unless you add `--force`, so a mistyped cache path cannot delete a project folder.
+
 ## Transform cache
 
 VitePress transforms every Markdown page into a Vue SFC twice per shard: once for the client bundle and once for the server bundle. The transform cache keeps that result keyed by `(page path, source, config fingerprint, highlighter)`:
@@ -286,7 +315,7 @@ Disable it with `--no-cache-transforms` when debugging a transform.
 5. `shard-merge.mjs` hard-links the shard trees into `dist/`, unions `hashmap.json`, rewrites the metadata chunk, and rewrites each page's inline `window.__VP_HASH_MAP__` so client-side navigation can resolve every page even on the legacy path.
 6. Shard directories are deleted in a detached process after the timer stops, so cleanup never shows up in the measured build time.
 
-Pass `--check-links` to validate internal links after the build: it scans the `<main>` region of every page (so language switchers and theme navigation do not produce false positives), understands `base`, `cleanUrls`, anchors and relative links, and exits non-zero on the first dead page link. `verify-shard.mjs` runs the same check and reports a `links` section (`--no-links` skips it).
+Pass `--check-links` to validate internal links after the build: it scans the `<main>` region of every page (so language switchers and theme navigation do not produce false positives), understands `base`, `cleanUrls`, anchors and relative links, and exits non-zero on the first dead page link. Add `--check-anchors` to resolve `#fragment` targets against the generated HTML as well; it reports broken links and broken anchors separately in the `links` section. `verify-shard.mjs` runs the same check and supports `--check-anchors` (`--no-links` skips it).
 
 Public files are linked into `dist/` once, in the parent, while the workers render; the shards themselves do not copy or link `public/`.
 
@@ -366,7 +395,7 @@ It reports:
 | `bodyDiff` | Pages whose visible text differs from the reference |
 | `codeBlockDiff` | Pages whose `<pre>` markup differs |
 | `missingRefs` | HTML asset references with no file behind them |
-| `links` | Internal links checked, and how many were broken |
+| `links` | Internal links checked, and how many were broken; with `--check-anchors`, anchor targets are counted separately |
 | `searchChunks` | Size of the per-locale search chunks |
 | `pagesWithShiki` / `pagesWithHljs` | Which highlighter actually produced the markup |
 
@@ -380,7 +409,7 @@ The package includes a tiny dependency-free static server, so you can inspect a 
 npx vitepress-fast serve --dir docs/.vitepress/dist --port 4173
 ```
 
-It serves `HEAD` without a body, honours single-range `Range` requests (`206` / `416` with `Content-Range`) for video and font previews, redirects `/dir` to `/dir/` while keeping the query string, and never treats `/documents` as a prefixed `/docs` path.
+It serves `HEAD` without a body, honours single-range `Range` requests (`206` / `416` with `Content-Range`) for video and font previews, redirects `/dir` to `/dir/` while keeping the query string and the configured base prefix, rejects methods other than `GET` / `HEAD` with `405` and `Allow: GET, HEAD`, and never treats `/documents` as a prefixed `/docs` path.
 
 To compare two highlighters side by side, build them into separate directories and serve both:
 

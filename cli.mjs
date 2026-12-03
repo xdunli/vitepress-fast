@@ -29,11 +29,27 @@ import {
   restoreSnapshot,
   saveSnapshot
 } from './lib/snapshot.mjs'
+import { makeHtmlCache } from './lib/html-cache.mjs'
+import { computeHtmlFingerprint } from './lib/html-fingerprint.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cwd = process.cwd()
 const require = createRequire(path.join(cwd, 'package.json'))
-const argv = process.argv.slice(2)
+// Accept both `--root docs` and `--root=docs`. The rest of the CLI only has
+// to deal with the two-token form, including its missing-value validation.
+function normalizeEquals(input) {
+  const out = []
+  for (const token of input) {
+    if (token.startsWith('--') && token.includes('=')) {
+      const eq = token.indexOf('=')
+      out.push(token.slice(0, eq), token.slice(eq + 1))
+    } else {
+      out.push(token)
+    }
+  }
+  return out
+}
+const argv = normalizeEquals(process.argv.slice(2))
 
 function packageVersion() {
   try {
@@ -70,12 +86,13 @@ Build
   --no-shard                single-process build with parallel client/server
   --externalize             experimental: client shell once + page chunks
   --no-parallel             disable the parallel client/server patch
-  --no-fast                 disable all build-time optimizations
+  --no-fast                 disable plugin build-time optimizations
   --no-treeshake            skip Rollup tree-shaking
   --search-index <file>     reuse a specific search index file
   --profile                 print per-hook timings
   --report <file>           write a JSON build report
   --check-links             fail when a page links to a missing page
+  --check-anchors           also validate #fragment targets (implies links)
   --keep                    keep the temporary shard directories
   --no-merge                stop after the shards finish
   --snapshot                restore/save a local build snapshot
@@ -93,6 +110,10 @@ Serve
   --host <host>             bind address (default 127.0.0.1)
   --base <path>             URL prefix the site was built with
 
+Cache
+  vitepress-fast cache info [--json] [--cache-dir <dir>]
+  vitepress-fast cache clean [--html-only] [--force] [--cache-dir <dir>]
+
 Environment
   VITEPRESS_FAST_WORKERS        worker count when --workers is absent
   VITEPRESS_FAST_CACHE_DIR      cache location
@@ -102,8 +123,41 @@ Environment
 `)
 }
 
+function printServeHelp() {
+  console.log(`vitepress-fast ${packageVersion()} — static preview server.
+
+Usage
+  vitepress-fast serve [options]
+
+Options
+  --dir <dist>              directory to serve (default docs/.vitepress/dist)
+  --port <n>                port (default 4173)
+  --host <host>             bind address (default 127.0.0.1)
+  --base <path>             URL prefix the site was built with
+  -h, --help                show this help
+  -v, --version             print the version
+
+The server supports HEAD, single-range requests and directory redirects.
+`)
+}
+
+function printCacheHelp() {
+  console.log(`vitepress-fast ${packageVersion()} — inspect or reset the build cache.
+
+Usage
+  vitepress-fast cache info  [--cache-dir <dir>] [--json]
+  vitepress-fast cache clean [--cache-dir <dir>] [--html-only] [--force]
+
+The default cache directory is node_modules/.cache/vitepress-fast.
+`)
+}
+
+const serveCommand = argv[0] === 'serve'
+const cacheCommand = argv[0] === 'cache'
 if (argv.includes('--help') || argv.includes('-h') || argv[0] === 'help') {
-  printHelp()
+  if (serveCommand) printServeHelp()
+  else if (cacheCommand) printCacheHelp()
+  else printHelp()
   process.exit(0)
 }
 if (argv.includes('--version') || argv.includes('-v')) {
@@ -132,9 +186,124 @@ function requireInt(name, raw, min, max) {
   return value
 }
 
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`
+}
+
+// `cache` is a maintenance command: no VitePress import, no build.
+if (cacheCommand) {
+  const { inspectCache, cleanCache, isKnownCacheEntry } = await import('./lib/cache-info.mjs')
+  let action = 'info'
+  let first = 1
+  if (argv[1] && !argv[1].startsWith('-')) {
+    action = argv[1]
+    first = 2
+  }
+  if (action !== 'info' && action !== 'clean') {
+    console.error(`[vitepress-fast] unknown cache command: ${action} (expected info or clean)`)
+    process.exit(1)
+  }
+  const CACHE_BOOLEAN = new Set(['help', 'version', 'json', 'html-only', 'force'])
+  const CACHE_VALUE = new Set(['cache-dir'])
+  for (let i = first; i < argv.length; i++) {
+    const token = argv[i]
+    if (token === '-h' || token === '-v') continue
+    if (!token.startsWith('--')) {
+      console.error(`[vitepress-fast] unexpected argument: ${token}`)
+      process.exit(1)
+    }
+    const name = token.slice(2)
+    if (!CACHE_BOOLEAN.has(name) && !CACHE_VALUE.has(name)) {
+      console.error(`[vitepress-fast] unknown cache option: --${name}`)
+      process.exit(1)
+    }
+    if (CACHE_VALUE.has(name)) {
+      const next = argv[i + 1]
+      if (next === undefined || next === '' || next.startsWith('--')) {
+        console.error(`[vitepress-fast] missing value for: --${name}`)
+        process.exit(1)
+      }
+      i++
+    }
+  }
+  const dir = path.resolve(
+    cwd,
+    arg('cache-dir', process.env.VITEPRESS_FAST_CACHE_DIR || path.join('node_modules', '.cache', 'vitepress-fast'))
+  )
+  if (action === 'clean') {
+    const stats = inspectCache(dir)
+    const unknown = Object.keys(stats.groups).filter((name) => !isKnownCacheEntry(name))
+    if (stats.files > 0 && unknown.length > 0 && !argv.includes('--force')) {
+      console.error(
+        `[vitepress-fast] refusing to clean ${dir}: it contains non-cache entries (${unknown
+          .slice(0, 3)
+          .join(', ')}); pass --force if this really is a cache directory`
+      )
+      process.exit(1)
+    }
+    const result = cleanCache(dir, { htmlOnly: argv.includes('--html-only') })
+    if (!result.removed) {
+      console.log(`[vitepress-fast] cache is already empty: ${dir}`)
+    } else {
+      console.log(
+        `[vitepress-fast] removed ${result.files} files (${formatBytes(result.bytes)}) from ${result.target}`
+      )
+    }
+    process.exit(0)
+  }
+  const stats = inspectCache(dir)
+  if (argv.includes('--json')) {
+    console.log(JSON.stringify(stats, null, 2))
+    process.exit(0)
+  }
+  console.log(`cache: ${stats.dir}`)
+  console.log(`exists: ${stats.exists ? 'yes' : 'no'}`)
+  console.log(`files: ${stats.files} (${formatBytes(stats.bytes)})`)
+  console.log(
+    `html: ${stats.htmlFiles} file${stats.htmlFiles === 1 ? '' : 's'} (${formatBytes(
+      stats.htmlBytes
+    )}), ${stats.htmlGenerations} generation${stats.htmlGenerations === 1 ? '' : 's'}`
+  )
+  const groups = Object.entries(stats.groups).sort((a, b) => b[1].bytes - a[1].bytes)
+  for (const [name, value] of groups.slice(0, 12)) {
+    console.log(
+      `  ${name.padEnd(28)} ${String(value.files).padStart(6)} file${
+        value.files === 1 ? ' ' : 's'
+      } ${formatBytes(value.bytes)}`
+    )
+  }
+  process.exit(0)
+}
+
 // `serve` never builds: it only needs a directory, so it runs before VitePress
 // is imported (and works even in a checkout without VitePress installed).
 if (argv[0] === 'serve') {
+  const SERVE_BOOLEAN = new Set(['help', 'version'])
+  const SERVE_VALUE = new Set(['dir', 'port', 'host', 'base'])
+  for (let i = 1; i < argv.length; i++) {
+    const token = argv[i]
+    if (token === '-h' || token === '-v') continue
+    if (!token.startsWith('--')) {
+      console.error(`[vitepress-fast] unexpected argument: ${token}`)
+      process.exit(1)
+    }
+    const name = token.slice(2)
+    if (!SERVE_BOOLEAN.has(name) && !SERVE_VALUE.has(name)) {
+      console.error(`[vitepress-fast] unknown serve option: --${name}`)
+      process.exit(1)
+    }
+    if (SERVE_VALUE.has(name)) {
+      const next = argv[i + 1]
+      if (next === undefined || next === '' || next.startsWith('--')) {
+        console.error(`[vitepress-fast] missing value for: --${name}`)
+        process.exit(1)
+      }
+      i++
+    }
+  }
   const { startServer } = await import('./serve.mjs')
   const dir = path.resolve(arg('dir', path.join(cwd, 'docs', '.vitepress', 'dist')))
   if (!fs.existsSync(dir)) {
@@ -142,11 +311,16 @@ if (argv[0] === 'serve') {
     process.exit(1)
   }
   const port = requireInt('port', arg('port', '4173'), 1, 65535)
-  await startServer(dir, {
-    port,
-    host: arg('host', '127.0.0.1'),
-    base: arg('base', '/')
-  })
+  try {
+    await startServer(dir, {
+      port,
+      host: arg('host', '127.0.0.1'),
+      base: arg('base', '/')
+    })
+  } catch (err) {
+    console.error(`[vitepress-fast] cannot start server: ${err?.message || err}`)
+    process.exit(1)
+  }
   // Keep the module pending; the server's event loop owns the process now.
   await new Promise(() => {})
 }
@@ -159,7 +333,7 @@ const BUILD_BOOLEAN = new Set([
   'shared', 'externalize', 'no-treeshake', 'no-parallel', 'no-fast', 'fast',
   'save-shiki-cache', 'cache-transforms', 'no-cache-transforms', 'html-cache',
   'keep', 'no-merge', 'profile', 'snapshot', 'no-snapshot', 'save-snapshot',
-  'force', 'check-links'
+  'force', 'check-links', 'check-anchors'
 ])
 const BUILD_VALUE = new Set([
   'root', 'repo', 'workers', 'limit', 'out-dir', 'concurrency', 'search-index',
@@ -167,7 +341,10 @@ const BUILD_VALUE = new Set([
 ])
 for (let i = 0; i < argv.length; i++) {
   const token = argv[i]
-  if (!token.startsWith('-')) continue
+  if (!token.startsWith('-')) {
+    console.error(`[vitepress-fast] unexpected argument: ${token}`)
+    process.exit(1)
+  }
   if (token.startsWith('--')) {
     const name = token.slice(2)
     if (!BUILD_BOOLEAN.has(name) && !BUILD_VALUE.has(name)) {
@@ -176,7 +353,7 @@ for (let i = 0; i < argv.length; i++) {
     }
     if (BUILD_VALUE.has(name)) {
       const next = argv[i + 1]
-      if (next === undefined || next.startsWith('--')) {
+      if (next === undefined || next === '' || next.startsWith('--')) {
         console.error(`[vitepress-fast] missing value for: --${name}`)
         process.exit(1)
       }
@@ -218,6 +395,7 @@ const cacheMaxEntries = requireInt(
   10000000
 )
 process.env.VITEPRESS_FAST_CACHE_MAX_ENTRIES = String(cacheMaxEntries)
+const buildConcurrency = requireInt('concurrency', arg('concurrency', '0'), 0, 64)
 const noHighlight = argv.includes('--no-highlight')
 const snapshotDir = path.resolve(arg('snapshot-dir', path.join(here, 'snapshot')))
 const pluginTag = makePluginTag()
@@ -241,12 +419,19 @@ async function checkOutputLinks() {
   const { checkLinks } = await import('./lib/link-check.mjs')
   const result = checkLinks(dist, {
     base: cfg.site?.base || '/',
-    cleanUrls: !!cfg.cleanUrls
+    cleanUrls: !!cfg.cleanUrls,
+    checkAnchors: argv.includes('--check-anchors')
   })
   lastLinkResult = result
-  log(`links: ${result.checked} checked, ${result.broken.length} broken`)
+  log(
+    `links: ${result.checked} checked, ${result.broken.length} broken` +
+      (argv.includes('--check-anchors')
+        ? `; anchors: ${result.anchorsChecked} checked, ${result.anchorsBroken} broken`
+        : '')
+  )
   for (const item of result.broken.slice(0, 8)) {
-    console.error(`[vitepress-fast] broken link: ${item.page} -> ${item.href}`)
+    const detail = item.fragment ? `#${item.fragment}` : item.href
+    console.error(`[vitepress-fast] broken link: ${item.page} -> ${detail}`)
   }
   if (result.broken.length > 8) {
     console.error(`[vitepress-fast] ... and ${result.broken.length - 8} more`)
@@ -262,9 +447,28 @@ async function writeReport(ok, mode) {
     cfg = await resolveConfig(root, 'build', 'production')
   } catch {}
   const { writeBuildReport } = await import('./lib/report.mjs')
+  let cache = null
+  try {
+    const { inspectCache } = await import('./lib/cache-info.mjs')
+    const stats = inspectCache(cacheDir)
+    cache = {
+      files: stats.files,
+      bytes: stats.bytes,
+      htmlFiles: stats.htmlFiles,
+      htmlBytes: stats.htmlBytes,
+      htmlGenerations: stats.htmlGenerations
+    }
+  } catch {}
   writeBuildReport(path.resolve(file), {
     ok,
     mode,
+    version: packageVersion(),
+    node: process.version,
+    cacheDir,
+    cache,
+    htmlCache: argv.includes('--html-cache') && !usesRolldown(),
+    htmlCacheDir: path.join(cacheDir, 'html'),
+    treeshake: !argv.includes('--no-treeshake'),
     workers,
     workersSource: workerPlan.source,
     pages: cfg?.pages.length || 0,
@@ -272,7 +476,12 @@ async function writeReport(ok, mode) {
     highlight: noHighlight ? 'none' : argv.includes('--hljs') ? 'hljs' : 'shiki',
     totalSeconds: Number(((Date.now() - t0) / 1000).toFixed(2)),
     links: lastLinkResult
-      ? { checked: lastLinkResult.checked, broken: lastLinkResult.broken.length }
+      ? {
+          checked: lastLinkResult.checked,
+          broken: lastLinkResult.broken.length,
+          anchorsChecked: lastLinkResult.anchorsChecked,
+          anchorsBroken: lastLinkResult.anchorsBroken
+        }
       : undefined
   })
 }
@@ -305,9 +514,25 @@ if (!argv.includes('--no-shard')) {
       const bt = fs.existsSync(btFile) ? fs.readFileSync(btFile, 'utf8').trim() : undefined
       await restoreSnapshot(snapshotDir, ctx.cfg.outDir, bt)
       log(`snapshot HIT, restored ${ctx.cfg.outDir}`)
+      await writeReport(true, 'snapshot')
       log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
       process.exit(0)
     }
+  }
+
+  if (argv.includes('--save-snapshot')) {
+    ctx ||= await snapshotContext()
+    const snapshotOut = outDirOverride ? path.resolve(outDirOverride) : ctx.cfg.outDir
+    if (!fs.existsSync(snapshotOut)) throw new Error(`no dist to snapshot: ${snapshotOut}`)
+    const btFile = path.join(repoRoot, '.buildtime')
+    const bt = fs.existsSync(btFile)
+      ? fs.readFileSync(btFile, 'utf8').trim()
+      : new Date().toLocaleString('zh-CN')
+    saveSnapshot(snapshotDir, snapshotOut, ctx.fingerprint, bt)
+    log('snapshot saved from existing dist:', snapshotDir)
+    await writeReport(true, 'snapshot-save')
+    log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
+    process.exit(0)
   }
 
   // Bundle once and render pages from it by default. Per-shard bundling emits
@@ -346,6 +571,7 @@ if (!argv.includes('--no-shard')) {
   if (argv.includes('--no-cache-transforms')) args.push('--no-cache-transforms')
   if (argv.includes('--profile')) args.push('--profile')
   if (argv.includes('--no-treeshake')) args.push('--no-treeshake')
+  if (argv.includes('--no-fast')) args.push('--no-fast')
   if (argv.includes('--html-cache')) args.push('--html-cache')
   if (externalize && shared) args.push('--externalize')
   const concurrency = arg('concurrency', '')
@@ -370,7 +596,7 @@ if (!argv.includes('--no-shard')) {
     if (shared) log('shared build failed; pass --shard to retry with per-shard bundling (cross-shard SPA navigation will be unsafe)')
     process.exit(code)
   }
-  const linksOk = !argv.includes('--check-links') || (await checkOutputLinks())
+  const linksOk = !(argv.includes('--check-links') || argv.includes('--check-anchors')) || (await checkOutputLinks())
   await writeReport(linksOk, mode)
   if (!linksOk) process.exit(1)
 
@@ -393,17 +619,7 @@ if (!argv.includes('--no-shard')) {
 let build = vitepressModule.build
 const vp = vitepressInfo(cwd)
 let parallel = false
-if (!argv.includes('--no-parallel') && !usesRolldown()) {
-  try {
-    const { createParallelBuild } = await import('./lib/parallel-build.mjs')
-    build = (await createParallelBuild()).build
-    parallel = true
-  } catch (err) {
-    log('parallel client/server patch unavailable:', err?.message || err)
-  }
-}
 const noFast = argv.includes('--no-fast')
-if (parallel) log('parallel client/server build enabled')
 log(`vitepress ${vp.version}${vp.isV2 ? ' (rolldown)' : ''}`)
 
 try {
@@ -417,10 +633,58 @@ try {
     : new Date().toLocaleString('zh-CN')
   const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg))
 
+  const highlight = noHighlight ? 'none' : argv.includes('--hljs') ? 'hljs' : 'shiki'
+  const treeshake = !argv.includes('--no-treeshake')
+  if (argv.includes('--html-cache') && usesRolldown()) {
+    log('html cache: disabled on VitePress 2 (Rolldown)')
+  }
+  const htmlCacheEnabled =
+    argv.includes('--html-cache') && !usesRolldown() && !noFast
+  let htmlCache = null
+  if (htmlCacheEnabled) {
+    const htmlFp = await computeHtmlFingerprint({
+      cwd,
+      pluginRoot: here,
+      cfg,
+      vp,
+      highlight,
+      treeshake
+    })
+    htmlCache = makeHtmlCache(cfg, path.join(cacheDir, 'html'), htmlFp, { buildTime })
+    log(`html cache: on (fp=${htmlFp.slice(0, 12)})`)
+  }
+
+  // VitePress' build() runs the client and server bundles sequentially. Patch
+  // a copy to run them in parallel; with --html-cache the same copy also gets
+  // the renderPage hook so the two optimizations can be combined.
+  if (!argv.includes('--no-parallel') && !usesRolldown()) {
+    try {
+      const { createParallelBuild } = await import('./lib/parallel-build.mjs')
+      build = (await createParallelBuild(htmlCacheEnabled ? { htmlCache: true } : {})).build
+      parallel = true
+    } catch (err) {
+      log('parallel client/server patch unavailable:', err?.message || err)
+      if (htmlCacheEnabled) {
+        log('html cache: unavailable because the build patch did not apply')
+        htmlCache = null
+      }
+    }
+  } else if (htmlCacheEnabled) {
+    try {
+      const { createHtmlCacheBuild } = await import('./lib/html-cache-build.mjs')
+      build = (await createHtmlCacheBuild()).build
+    } catch (err) {
+      log('html cache patch unavailable:', err?.message || err)
+      htmlCache = null
+    }
+  }
+  if (parallel) log('parallel client/server build enabled')
+
   if (argv.includes('--save-snapshot')) {
     if (!fs.existsSync(outDir)) throw new Error(`no dist to snapshot: ${outDir}`)
     saveSnapshot(snapshotDir, outDir, fingerprint, buildTime)
     log('snapshot saved from existing dist:', snapshotDir)
+    await writeReport(true, 'snapshot-save')
     log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
     process.exit(0)
   }
@@ -429,6 +693,7 @@ try {
     await restoreSnapshot(snapshotDir, outDir, buildTime)
     const meta = readSnapshotMeta(snapshotDir)
     log(`snapshot HIT (${meta?.createdAt || 'unknown'}), restored ${outDir}`)
+    await writeReport(true, 'snapshot')
     log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
     process.exit(0)
   }
@@ -442,17 +707,22 @@ try {
         siteConfig.pages = siteConfig.pages.slice(0, limit)
         siteConfig.ignoreDeadLinks = true
       }
+      if (htmlCache) siteConfig.__vpFastHtmlCache = htmlCache
       if (!noFast)
         applyToSiteConfig(siteConfig, {
-          profile: false,
+          profile: argv.includes('--profile'),
           fast: true,
-          highlight: noHighlight ? 'none' : argv.includes('--hljs') ? 'hljs' : 'shiki',
-          saveShikiCache: argv.includes('--save-shiki-cache')
+          highlight,
+          saveShikiCache: argv.includes('--save-shiki-cache'),
+          cacheTransforms: !argv.includes('--no-cache-transforms'),
+          cacheMaxEntries,
+          treeshake,
+          concurrency: buildConcurrency
         })
     }
   })
 
-  const linksOk = !argv.includes('--check-links') || (await checkOutputLinks())
+  const linksOk = !(argv.includes('--check-links') || argv.includes('--check-anchors')) || (await checkOutputLinks())
   await writeReport(linksOk, 'single')
   if (!linksOk) process.exitCode = 1
 

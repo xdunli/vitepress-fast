@@ -923,6 +923,11 @@ export function vitepressFast(options = {}) {
 export function applyToSiteConfig(siteConfig, options = {}) {
   siteConfig.vite ||= {}
   siteConfig.vite.plugins ||= []
+  // resolveConfig() can leave `markdown` undefined; VitePress then creates its
+  // renderer from an internal default. Shared-build applies options before
+  // bundle(), so without an object here the highlight/Shiki patches silently
+  // have nowhere to attach.
+  siteConfig.markdown ||= {}
   // If the site already registered the plugin in `vite.plugins`, reuse its
   // options. VitePress builds its markdown renderer before Vite config hooks
   // run, so `fastHighlight` must be applied here (onAfterConfigResolve) to

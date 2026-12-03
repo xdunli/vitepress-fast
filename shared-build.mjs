@@ -20,6 +20,7 @@ import { resolveWorkers } from './lib/workers.mjs'
 import { vitepressInfo } from './lib/vp-compat.mjs'
 import { loadInternalFns } from './lib/internals.mjs'
 import { searchSourceFingerprint } from './lib/search-fingerprint.mjs'
+import { computeHtmlFingerprint } from './lib/html-fingerprint.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cwd = process.cwd()
@@ -42,6 +43,16 @@ const noHighlight = argv.includes('--no-highlight')
 const hljs = argv.includes('--hljs')
 const saveShikiCache = argv.includes('--save-shiki-cache')
 const keep = argv.includes('--keep')
+const noFast = argv.includes('--no-fast')
+const htmlCache = argv.includes('--html-cache') && !noFast
+const profile = argv.includes('--profile')
+const noTreeshake = argv.includes('--no-treeshake')
+const cacheTransforms = argv.includes('--cache-transforms')
+  ? true
+  : argv.includes('--no-cache-transforms')
+    ? false
+    : undefined
+const concurrency = Number(arg('concurrency', '0')) || 0
 const siteRoot = path.resolve(arg('root', path.join(cwd, 'docs')))
 const buildCacheDir = path.resolve(
   arg('cache-dir', process.env.VITEPRESS_FAST_CACHE_DIR || path.join(cwd, 'node_modules', '.cache', 'vitepress-fast'))
@@ -53,6 +64,25 @@ const log = (...p) => console.log(`[shared +${((Date.now() - t0) / 1000).toFixed
 
 const cfg = await resolveConfig(siteRoot, 'build', 'production')
 const outDir = arg('out-dir', '') ? path.resolve(arg('out-dir', '')) : cfg.outDir
+let htmlFp = ''
+if (htmlCache) {
+  if (vp.isV2) {
+    log('html cache: disabled on VitePress 2 (Rolldown)')
+  } else {
+    htmlFp = await computeHtmlFingerprint({
+      cwd,
+      pluginRoot: here,
+      cfg,
+      vp,
+      highlight: noHighlight ? 'none' : hljs ? 'hljs' : 'shiki',
+      treeshake: !noTreeshake
+    })
+    log(`html cache: on (fp=${htmlFp.slice(0, 12)})`)
+  }
+}
+const shikiCacheFile = saveShikiCache
+  ? path.join(buildCacheDir, 'shiki-cache.json.gz')
+  : ''
 const workRoot = path.join(
   process.env.VITEPRESS_FAST_TMP || path.join(cwd, '.build-tmp'),
   `vp-shared-${Date.now()}`
@@ -149,12 +179,19 @@ cfg.__vpFastSearchIndex = JSON.parse(fs.readFileSync(indexFile, 'utf8'))
 
 // ── apply build options before the single bundle ───────────────────────────
 const { applyToSiteConfig } = await import('./index.mjs')
-if (saveShikiCache) process.env.VITEPRESS_FAST_SHIKI_CACHE_OUT = path.join(workRoot, 'shiki-cache.json.gz')
-applyToSiteConfig(cfg, {
-  highlight: noHighlight ? 'none' : hljs ? 'hljs' : 'shiki',
-  saveShikiCache,
-  profile: false
-})
+if (saveShikiCache) process.env.VITEPRESS_FAST_SHIKI_CACHE_OUT = shikiCacheFile
+if (!noFast) {
+  applyToSiteConfig(cfg, {
+    highlight: noHighlight ? 'none' : hljs ? 'hljs' : 'shiki',
+    saveShikiCache,
+    profile,
+    ...(cacheTransforms === undefined ? {} : { cacheTransforms }),
+    ...(noTreeshake ? { treeshake: false } : {}),
+    ...(concurrency > 0 ? { concurrency } : {})
+  })
+} else {
+  log('--no-fast: skipping plugin build hooks')
+}
 
 const internals = await loadInternalFns(cwd)
 if (!internals.bundle || !internals.renderPage) {
@@ -448,6 +485,13 @@ function runRender(i) {
       '--icons', path.join(workRoot, `icons-${i}.json`)
     ]
     if (limit > 0) args.push('--limit', String(limit))
+    if (concurrency > 0) args.push('--concurrency', String(concurrency))
+    if (htmlFp) {
+      args.push(
+        '--html-cache-dir', path.join(buildCacheDir, 'html'),
+        '--html-fp', htmlFp
+      )
+    }
     const child = spawn(process.execPath, args, {
       cwd,
       env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=3072' },

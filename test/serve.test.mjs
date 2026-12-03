@@ -83,3 +83,25 @@ test('falls back to 404.html and honours a base prefix', async () => {
     { base: '/docs/' }
   )
 })
+
+test('base prefix is preserved on directory redirects', async () => {
+  await withServer(
+    async (base) => {
+      const bare = await fetch(`${base}/docs?x=1`, { redirect: 'manual' })
+      assert.equal(bare.status, 301)
+      assert.equal(bare.headers.get('location'), '/docs/?x=1')
+      const nested = await fetch(`${base}/docs/guide`, { redirect: 'manual' })
+      assert.equal(nested.status, 301)
+      assert.equal(nested.headers.get('location'), '/docs/guide/')
+    },
+    { base: '/docs/' }
+  )
+})
+
+test('non-GET/HEAD methods are rejected', async () => {
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/`, { method: 'POST' })
+    assert.equal(res.status, 405)
+    assert.equal(res.headers.get('allow'), 'GET, HEAD')
+  })
+})

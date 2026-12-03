@@ -162,15 +162,25 @@ for (const rel of html) {
 if (!argv.includes('--no-links')) {
   const links = checkLinks(out, {
     base: arg('base', '/'),
-    cleanUrls: argv.includes('--clean-urls')
+    cleanUrls: argv.includes('--clean-urls'),
+    checkAnchors: argv.includes('--check-anchors')
   })
   for (const broken of links.broken.slice(0, 5)) {
-    errors.push(`broken link: ${broken.page} -> ${broken.href}`)
+    errors.push(
+      `broken ${broken.fragment ? 'anchor' : 'link'}: ${broken.page} -> ${
+        broken.fragment ? `#${broken.fragment}` : broken.href
+      }`
+    )
   }
   if (links.broken.length > 5) {
     errors.push(`... and ${links.broken.length - 5} more broken links`)
   }
-  linkStats = { checked: links.checked, broken: links.broken.length }
+  linkStats = {
+    checked: links.checked,
+    broken: links.broken.length,
+    anchorsChecked: links.anchorsChecked,
+    anchorsBroken: links.anchorsBroken
+  }
 }
 
 console.log(

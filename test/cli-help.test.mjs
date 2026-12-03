@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -49,8 +50,52 @@ test('a value option without a value is rejected', async () => {
   assert.match(r.stderr, /missing value for: --root/)
 })
 
+test('an empty --flag=value is rejected', async () => {
+  const r = await run(['--root='])
+  assert.equal(r.code, 1)
+  assert.match(r.stderr, /missing value for: --root/)
+})
+
+test('a positional argument is rejected instead of being ignored', async () => {
+  const r = await run(['docs'])
+  assert.equal(r.code, 1)
+  assert.match(r.stderr, /unexpected argument: docs/)
+})
+
+test('serve has its own help and rejects unknown options', async () => {
+  const help = await run(['serve', '--help'])
+  assert.equal(help.code, 0)
+  assert.match(help.stdout, /static preview server/)
+  assert.doesNotMatch(help.stdout, /--workers <n>/)
+  const bad = await run(['serve', '--wat'])
+  assert.equal(bad.code, 1)
+  assert.match(bad.stderr, /unknown serve option: --wat/)
+})
+
+test('cache has its own help and rejects unknown actions', async () => {
+  const help = await run(['cache', '--help'])
+  assert.equal(help.code, 0)
+  assert.match(help.stdout, /inspect or reset the build cache/)
+  assert.match(help.stdout, /cache clean/)
+  const bad = await run(['cache', 'destroy'])
+  assert.equal(bad.code, 1)
+  assert.match(bad.stderr, /unknown cache command: destroy/)
+})
+
 test('a non-numeric --limit is rejected', async () => {
   const r = await run(['--root', 'test/fixtures/site/docs', '--limit', 'abc'])
   assert.equal(r.code, 1)
   assert.match(r.stderr, /invalid --limit/)
+})
+
+test('cache clean refuses a directory that is not a cache unless --force is given', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-clean-guard-'))
+  fs.writeFileSync(path.join(dir, 'keep.txt'), 'keep')
+  const refused = await run(['cache', 'clean', '--cache-dir', dir])
+  assert.equal(refused.code, 1)
+  assert.match(refused.stderr, /refusing to clean/)
+  assert.equal(fs.existsSync(path.join(dir, 'keep.txt')), true)
+  const forced = await run(['cache', 'clean', '--cache-dir', dir, '--force'])
+  assert.equal(forced.code, 0)
+  assert.equal(fs.existsSync(dir), false)
 })

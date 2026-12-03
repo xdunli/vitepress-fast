@@ -98,6 +98,11 @@ export function createServer(root, options = {}) {
   }
 
   return http.createServer((req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8' })
+      res.end('method not allowed')
+      return
+    }
     let parsed
     try {
       parsed = new URL(req.url, 'http://localhost')
@@ -112,12 +117,19 @@ export function createServer(root, options = {}) {
       res.writeHead(400).end('bad request')
       return
     }
+    const rawPath = urlPath
     // Only strip a real path segment: `/docs` must not clip `/documents/x`.
     if (prefix && (urlPath === prefix || urlPath.startsWith(prefix + '/'))) {
       urlPath = urlPath.slice(prefix.length) || '/'
     }
     if (urlPath.includes('\0')) {
       res.writeHead(400).end('bad request')
+      return
+    }
+    // The bare base path is a directory too. Redirect before trying files so
+    // relative links in index.html resolve under `/base/`, not `/`.
+    if (prefix && rawPath === prefix) {
+      res.writeHead(301, { location: `${encodeURI(prefix)}/${parsed.search}` }).end()
       return
     }
 
@@ -150,7 +162,8 @@ export function createServer(root, options = {}) {
             // Serve directory indexes with a trailing slash so relative links
             // and assets resolve the same way a real static host does.
             if (!urlPath.endsWith('/')) {
-              res.writeHead(301, { location: `${urlPath}/${parsed.search}` }).end()
+              const redirectPath = `${prefix}${urlPath === '/' ? '' : urlPath}/`
+              res.writeHead(301, { location: `${encodeURI(redirectPath)}${parsed.search}` }).end()
               return
             }
             send(req, res, index)

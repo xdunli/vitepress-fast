@@ -42,3 +42,22 @@ test('search and cleanUrls options are part of the fingerprint', async () => {
   cfg.cleanUrls = true
   assert.notEqual(await searchSourceFingerprint(cfg), base)
 })
+
+test('plugin-injected shikiSetup does not churn the fingerprint', async () => {
+  const f = fixture()
+  const base = await searchSourceFingerprint(cfgOf(f))
+  const cfg = cfgOf(f)
+  cfg.markdown = { shikiSetup: () => {} }
+  assert.equal(await searchSourceFingerprint(cfg), base)
+})
+
+test('configDeps outside .vitepress invalidate the fingerprint', async () => {
+  const f = fixture()
+  const external = path.join(path.dirname(f.docs), 'shared-theme.ts')
+  fs.writeFileSync(external, 'export default 1')
+  const cfg = cfgOf(f)
+  cfg.configDeps = [external]
+  const before = await searchSourceFingerprint(cfg)
+  fs.appendFileSync(external, '\nexport const x = 2')
+  assert.notEqual(await searchSourceFingerprint(cfg), before)
+})

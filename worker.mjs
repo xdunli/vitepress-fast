@@ -2,12 +2,12 @@
 // Invoked by cli.mjs; not intended to be called directly.
 
 import { createRequire } from 'node:module'
-import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
 import { applyToSiteConfig } from './index.mjs'
 import { createHtmlCacheBuild } from './lib/html-cache-build.mjs'
+import { makeHtmlCache } from './lib/html-cache.mjs'
 import { usesRolldown } from './lib/vp-compat.mjs'
 
 const require = createRequire(path.join(process.cwd(), 'package.json'))
@@ -49,121 +49,9 @@ const captureSearchFile = arg('capture-search', '')
 const pagesFile = arg('pages-file', '')
 const htmlCacheDir = arg('html-cache-dir', '')
 const htmlFp = arg('html-fp', '')
-function makeHtmlCache(config, dir, fp) {
-  const cacheRoot = path.join(dir, fp.slice(0, 16))
-  fs.mkdirSync(cacheRoot, { recursive: true })
-  const buildTime = (() => {
-    try {
-      return fs.readFileSync(path.join(process.cwd(), '.buildtime'), 'utf8').trim()
-    } catch {
-      return ''
-    }
-  })()
-  const base = config.site?.base || '/'
-  const sourceOf = (page) => config.rewrites?.inv?.[page] || page
-  const keyOf = (src) =>
-    createHash('sha256').update(src).update('\0').update(fp).digest('hex').slice(0, 16)
-  const fileOf = (source, key) =>
-    path.join(cacheRoot, `${source.replace(/[\\/]/g, '__')}.${key}.html`)
-  const outOf = (page) => path.join(config.outDir, page.replace(/\.md$/, '.html'))
-  const norm = (p) => String(p).replace(/\\/g, '/')
-  return {
-    apply(page, cfg, ctx) {
-      const source = sourceOf(page)
-      let src
-      try {
-        src = fs.readFileSync(path.join(cfg.srcDir, source), 'utf8')
-      } catch {
-        return false
-      }
-      const file = fileOf(source, keyOf(src))
-      if (!fs.existsSync(file)) return false
-      let html = fs.readFileSync(file, 'utf8')
+const noFast = argv.includes('--no-fast')
 
-      // 1. Head links measured against this build's chunk names.
-      if (ctx.appChunk?.fileName) {
-        // Keep any extra attributes (crossorigin, nonce, ...) but swap the
-        // content-hashed app URL for this build's chunk; a stale URL breaks
-        // the whole page after a cache hit.
-        html = html.replace(
-          /(<script\b[^>]*\bsrc=")[^"]*assets\/app\.[^"]*\.js("[^>]*><\/script>)/,
-          `$1${base}${ctx.appChunk.fileName}$2`
-        )
-      }
-      if (ctx.cssChunk?.fileName) {
-        html = html.replace(
-          /(<link rel="preload stylesheet" href=")[^"]*assets\/style\.[^"]*\.css("[^>]*>)/,
-          `$1${base}${ctx.cssChunk.fileName}$2`
-        )
-      }
-      const font = (ctx.additionalHeadTags || []).find(
-        ([tag, attrs]) => tag === 'link' && attrs?.as === 'font'
-      )?.[1]?.href
-      if (font) {
-        html = html.replace(
-          /<link rel="preload" href="[^"]*inter-roman-latin[^"]*" as="font"[^>]*>/,
-          `<link rel="preload" href="${font}" as="font" type="font/woff2" crossorigin>`
-        )
-      }
-
-      // 2. Modulepreload list from the current app/page chunks.
-      const srcAbs = path.resolve(cfg.srcDir, source)
-      let real = srcAbs
-      try {
-        real = fs.realpathSync(srcAbs)
-      } catch {}
-      const output = ctx.result?.output || []
-      const pageChunk = output.find(
-        (c) =>
-          c.type === 'chunk' &&
-          c.facadeModuleId &&
-          (norm(c.facadeModuleId) === norm(real) || norm(c.facadeModuleId) === norm(srcAbs))
-      )
-      const pageLean = pageChunk ? pageChunk.fileName.replace(/\.js$/, '.lean.js') : ''
-      const imports = [
-        ...(ctx.appChunk?.imports || []),
-        ...(ctx.appChunk?.dynamicImports || []),
-        ...(pageChunk?.imports || []),
-        ...(pageChunk?.dynamicImports || [])
-      ]
-      const preload = [...new Set([...imports, pageLean].filter(Boolean))]
-      html = html.replace(
-        /<link rel="(?:modulepreload|prefetch)"[^>]*href="[^"]*assets\/[^"]*"[^>]*>/g,
-        ''
-      )
-      if (preload.length) {
-        const tags = preload
-          .map((f) => `<link rel="modulepreload" href="${base}${f}">`)
-          .join('\n    ')
-        html = html.replace('</head>', `    ${tags}\n  </head>`)
-      }
-
-      // 3. Metadata chunk and the footer Build Time.
-      if (ctx.metadataScript?.html) {
-        html = html.replace(
-          /<script[^>]*src="[^"]*metadata\.[a-f0-9]+\.js"[^>]*><\/script>/,
-          ctx.metadataScript.html
-        )
-      }
-      if (buildTime) html = html.replace(/Build Time [^<]*/g, `Build Time ${buildTime}`)
-
-      const out = outOf(page)
-      fs.mkdirSync(path.dirname(out), { recursive: true })
-      fs.writeFileSync(out, html)
-      return true
-    },
-    save(page, cfg) {
-      try {
-        const source = sourceOf(page)
-        const src = fs.readFileSync(path.join(cfg.srcDir, source), 'utf8')
-        const html = fs.readFileSync(outOf(page), 'utf8')
-        fs.writeFileSync(fileOf(source, keyOf(src)), html)
-      } catch {}
-    }
-  }
-}
-
-if (htmlCacheDir && htmlFp && !usesRolldown()) {
+if (htmlCacheDir && htmlFp && !usesRolldown() && !noFast) {
   try {
     build = (await createHtmlCacheBuild()).build
   } catch (err) {
@@ -236,9 +124,11 @@ await build(root, {
     ]
     // Default is VitePress' own Shiki output, untouched. `--hljs` swaps in
     // highlight.js for speed; `--no-highlight` escapes the code as plain text.
+    // `--no-fast` still registers the plugin (the search-index capture needs
+    // it) but turns off the optimization patches.
     applyToSiteConfig(cfg, {
       highlight: noHighlight ? 'none' : hljs ? 'hljs' : 'shiki',
-      saveShikiCache,
+      saveShikiCache: noFast ? false : saveShikiCache,
       cacheFile: path.join(shardRoot, 'transform-cache.json.gz'),
       // Only write this worker's new entries; the parent unions the deltas
       // onto the shared base cache (avoids N full-cache rewrites).
@@ -249,7 +139,21 @@ await build(root, {
       ...(treeshake === undefined ? {} : { treeshake }),
       ...(concurrency > 0 ? { concurrency } : {}),
       fast,
-      profile
+      profile,
+      ...(noFast
+        ? {
+            fastGit: false,
+            fastChunks: false,
+            cacheTransforms: false,
+            shikiCache: false,
+            saveShikiCache: false,
+            noCompressedSize: false,
+            cssMinify: false,
+            hardlinkPublic: false,
+            treeshake: true,
+            profile: false
+          }
+        : {})
     })
     // Map this shard's pages to their output HTML names so every page gets
     // a measured cost, whichever form the render context arrives in.

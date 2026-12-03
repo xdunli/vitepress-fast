@@ -62,8 +62,49 @@ test('a parallel build produces a complete, searchable dist', { timeout: 300000 
   assert.equal(data.mode, 'shared')
   assert.equal(data.pages, 6)
   assert.equal(data.links.broken, 0)
+  assert.equal(data.htmlCache, false)
+  assert.ok(data.cache.files > 0, 'report should include cache statistics')
 
   // The search index now lives outside the package, so a second run can reuse
   // it even if node_modules was replaced by a clean install.
   assert.ok(fs.existsSync(path.join(cache, 'search-index.json')))
+})
+
+test('the single-process path renders from its HTML cache on a second run', { timeout: 300000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-int-single-'))
+  const cache = path.join(tmp, 'cache')
+  const out1 = path.join(tmp, 'dist1')
+  const out2 = path.join(tmp, 'dist2')
+  const base = [
+    '--root', fixture,
+    '--no-shard',
+    '--limit', '2',
+    '--workers', '1',
+    '--html-cache',
+    '--no-cache-transforms',
+    '--cache-dir', cache
+  ]
+
+  const first = await run([...base, '--out-dir', out1])
+  assert.equal(first.code, 0, `first build failed\n${first.stdout}\n${first.stderr}`)
+  const second = await run([...base, '--out-dir', out2])
+  assert.equal(second.code, 0, `second build failed\n${second.stdout}\n${second.stderr}`)
+
+  const htmlFiles = []
+  const walk = (dir, rel = '') => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const next = rel ? path.join(rel, entry.name) : entry.name
+      if (entry.isDirectory()) walk(path.join(dir, entry.name), next)
+      else if (entry.name.endsWith('.html')) htmlFiles.push(next)
+    }
+  }
+  walk(out1)
+  assert.ok(htmlFiles.length >= 2)
+  const normalize = (text) => text.replace(/Build Time [^<]*/g, 'Build Time X')
+  for (const file of htmlFiles) {
+    const a = fs.readFileSync(path.join(out1, file), 'utf8')
+    const b = fs.readFileSync(path.join(out2, file), 'utf8')
+    assert.equal(normalize(b), normalize(a), `cached HTML differs for ${file}`)
+  }
+  assert.ok(fs.existsSync(path.join(cache, 'html')), 'HTML cache directory missing')
 })

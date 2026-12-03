@@ -60,3 +60,28 @@ test('theme links outside <main> are ignored', () => {
   assert.deepEqual(checkLinks(root).broken, [])
   assert.equal(checkLinks(root, { contentOnly: false }).broken.length, 1)
 })
+
+test('anchor checking validates cross-page and same-page fragments', () => {
+  const root = site(
+    '<a href="/guide/one.html#section">section</a><a href="#local">local</a><a href="#nope">bad</a>'
+  )
+  fs.writeFileSync(
+    path.join(root, 'guide', 'one.html'),
+    '<h2 id="section">section</h2><a href="../">up</a>'
+  )
+  fs.writeFileSync(path.join(root, 'index.html'), `${fs.readFileSync(path.join(root, 'index.html'), 'utf8')}<div id="local"></div>`)
+  const result = checkLinks(root, { checkAnchors: true })
+  assert.equal(result.anchorsChecked, 3)
+  assert.equal(result.anchorsBroken, 1)
+  assert.equal(result.broken.length, 1)
+  assert.equal(result.broken[0].fragment, 'nope')
+})
+
+test('anchor checking decodes URL-encoded and HTML-escaped ids', () => {
+  const root = site('<a href="/guide/one.html#hello%20world">space</a>')
+  fs.writeFileSync(
+    path.join(root, 'guide', 'one.html'),
+    '<h2 id="hello world">hello</h2><a href="../">up</a>'
+  )
+  assert.equal(checkLinks(root, { checkAnchors: true }).anchorsBroken, 0)
+})
