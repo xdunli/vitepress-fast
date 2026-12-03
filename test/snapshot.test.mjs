@@ -29,11 +29,20 @@ test('docs and theme files are part of the fingerprint', async () => {
   assert.notEqual(await fp(), afterDoc)
 })
 
-test('files outside the docs and config directories do not matter', async () => {
+test('files outside the docs and config directories do not matter by default', async () => {
   const f = fixture()
   const base = await computeSnapshotFingerprint(f.root, f.docs, ['v1'], f.config)
   fs.writeFileSync(path.join(f.root, 'integrations', 'other.ts'), 'changed')
   assert.equal(await computeSnapshotFingerprint(f.root, f.docs, ['v1'], f.config), base)
+})
+
+test('configDeps outside the config directory invalidate the snapshot', async () => {
+  const f = fixture()
+  const dep = path.join(f.root, 'integrations', 'other.ts')
+  const args = [f.root, f.docs, ['v1'], f.config, [dep]]
+  const base = await computeSnapshotFingerprint(...args)
+  fs.appendFileSync(dep, '\n// changed')
+  assert.notEqual(await computeSnapshotFingerprint(...args), base)
 })
 
 test('extra inputs (plugin version) invalidate the snapshot', async () => {

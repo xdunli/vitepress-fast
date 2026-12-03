@@ -236,7 +236,7 @@ if (cacheCommand) {
   if (action === 'clean') {
     const stats = inspectCache(dir)
     const unknown = Object.keys(stats.groups).filter((name) => !isKnownCacheEntry(name))
-    if (stats.files > 0 && unknown.length > 0 && !argv.includes('--force')) {
+    if (!argv.includes('--html-only') && stats.files > 0 && unknown.length > 0 && !argv.includes('--force')) {
       console.error(
         `[vitepress-fast] refusing to clean ${dir}: it contains non-cache entries (${unknown
           .slice(0, 3)
@@ -267,6 +267,10 @@ if (cacheCommand) {
       stats.htmlBytes
     )}), ${stats.htmlGenerations} generation${stats.htmlGenerations === 1 ? '' : 's'}`
   )
+  const generations = Object.entries(stats.htmlGenerationBytes || {}).sort((a, b) => b[1] - a[1])
+  for (const [name, bytes] of generations.slice(0, 6)) {
+    console.log(`  html/${name} ${formatBytes(bytes)}`)
+  }
   const groups = Object.entries(stats.groups).sort((a, b) => b[1].bytes - a[1].bytes)
   for (const [name, value] of groups.slice(0, 12)) {
     console.log(
@@ -500,7 +504,7 @@ function runChild(args) {
 
 async function snapshotContext() {
   const cfg = await resolveConfig(root, 'build', 'production')
-  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg))
+  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg), cfg.configDeps)
   return { cfg, fingerprint }
 }
 
@@ -601,7 +605,7 @@ if (!argv.includes('--no-shard')) {
   if (!linksOk) process.exit(1)
 
   if (snapshotMode && !outDirOverride) {
-    const after = await computeSnapshotFingerprint(repoRoot, ctx.cfg.srcDir, [pluginTag], configDirOf(ctx.cfg))
+    const after = await computeSnapshotFingerprint(repoRoot, ctx.cfg.srcDir, [pluginTag], configDirOf(ctx.cfg), ctx.cfg.configDeps)
     if (after === ctx.fingerprint) {
       saveSnapshot(snapshotDir, ctx.cfg.outDir, after, fs.existsSync(path.join(repoRoot, '.buildtime'))
         ? fs.readFileSync(path.join(repoRoot, '.buildtime'), 'utf8').trim()
@@ -631,7 +635,7 @@ try {
   const buildTime = fs.existsSync(buildTimeFile)
     ? fs.readFileSync(buildTimeFile, 'utf8').trim()
     : new Date().toLocaleString('zh-CN')
-  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg))
+  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg), cfg.configDeps)
 
   const highlight = noHighlight ? 'none' : argv.includes('--hljs') ? 'hljs' : 'shiki'
   const treeshake = !argv.includes('--no-treeshake')
@@ -727,7 +731,7 @@ try {
   if (!linksOk) process.exitCode = 1
 
   if (snapshotMode) {
-    const after = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg))
+    const after = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg), cfg.configDeps)
     if (after === fingerprint) {
       saveSnapshot(snapshotDir, outDir, after, buildTime)
       log('snapshot saved:', snapshotDir)
