@@ -67,6 +67,9 @@ if (process.env.VITEPRESS_FAST_TMP) {
 fs.mkdirSync(tempDir, { recursive: true })
 fs.mkdirSync(cacheDir, { recursive: true })
 
+// Cover the whole pipeline: a failure while resolving config, precomputing
+// the index, bundling, or deriving state must not leave a temp tree behind.
+try {
 const allPages = cfg.pages.slice()
 cfg.pages = limit > 0 ? allPages.slice(0, limit) : allPages
 cfg.ignoreDeadLinks = true
@@ -459,7 +462,6 @@ function runRender(i) {
   })
 }
 
-try {
   const tr = Date.now()
   await Promise.all(Array.from({ length: workers }, (_, i) => runRender(i)))
   log(`render: ${((Date.now() - tr) / 1000).toFixed(2)}s`)
