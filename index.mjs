@@ -189,7 +189,9 @@ export async function linkPublicDir(src, dest) {
   await Promise.all(
     files.map(async ({ from, to }) => {
       try {
-        fs.rmSync(to, { force: true })
+        // Async rm keeps the 1290 removals off the main thread too; each
+        // target path is distinct, so the parallel tasks never race.
+        await fs.promises.rm(to, { force: true })
         await fs.promises.link(from, to)
         linked++
       } catch {
