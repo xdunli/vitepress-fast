@@ -57,6 +57,44 @@ export function mergeShardPartial(shardDir, state, shardIndex) {
   }
 }
 
+// Each shard's VitePress build emits a sitemap containing only its own page
+// subset. The file-level dedup in mergeShardPartial keeps only shard 0's copy,
+// so merge the <url> entries from every shard here. Write via rename: the
+// kept file is a hard link into shard 0's dist and must not be modified in
+// place.
+function mergeSitemaps(shardDirs, finalOut, log) {
+  const target = path.join(finalOut, 'sitemap.xml')
+  if (!fs.existsSync(target)) return
+  let head = null
+  let tail = ''
+  const entries = new Map()
+  for (const shardDir of shardDirs) {
+    const file = path.join(shardDir, 'dist', 'sitemap.xml')
+    if (!fs.existsSync(file)) continue
+    const xml = fs.readFileSync(file, 'utf8')
+    const urlRe = /<url>[\s\S]*?<\/url>/g
+    let m
+    let found = false
+    while ((m = urlRe.exec(xml))) {
+      found = true
+      const block = m[0]
+      const loc = /<loc>([\s\S]*?)<\/loc>/.exec(block)?.[1] || block
+      if (!entries.has(loc)) entries.set(loc, block)
+    }
+    if (!found || head !== null) continue
+    const first = xml.indexOf('<url>')
+    const last = xml.lastIndexOf('<\/url>')
+    head = xml.slice(0, first)
+    tail = xml.slice(last + '</url>'.length)
+  }
+  if (head === null) return
+  const merged = head + [...entries.values()].join('\n  ') + tail
+  const tmp = `${target}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, merged)
+  fs.renameSync(tmp, target)
+  log(`sitemap: merged ${entries.size} URLs from ${shardDirs.length} shards`)
+}
+
 export async function finalizeMerge(shardDirs, state, log = console.log) {
   const hashmap = {}
   const shardHashmaps = await Promise.all(
@@ -99,6 +137,8 @@ export async function finalizeMerge(shardDirs, state, log = console.log) {
       }
     }
   }
+
+  mergeSitemaps(shardDirs, state.finalOut, log)
 
   log(
     `merged ${shardDirs.length} shards: ${state.seen.size} files, ${
