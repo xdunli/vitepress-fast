@@ -110,7 +110,7 @@ The first cold build derives the search index from the rendered Markdown HTML in
 
 Both modes produce identical HTML (`bodyDiff 0`, `codeBlockDiff 0`). The HTML-derived path removes the separate render (~20 s CPU) and the 10 MB index injection into every worker; the resulting index has the same document counts (6000+ root / 5000+ en sections).
 
-Post-build overhead is now under a second: the latest full run took 77 s end-to-end vs 76 s for the shards. The shard merge is incremental (each shard is linked as it finishes), the transform-cache parts are merged per shard, and the ~1.6 GB temp tree is deleted by a detached process.
+Post-build overhead is now under a second: the latest full run took 77 s end-to-end vs 76 s for the shards. The shard merge is incremental (each shard is linked as it finishes), the transform-cache parts are merged once after every worker exits, and the ~1.6 GB temp tree is deleted by a detached process. Clearing the previous `dist/` overlaps with the workers' startup rather than blocking it.
 
 ### App-shell cost
 
@@ -243,7 +243,7 @@ VitePress transforms every Markdown page into a Vue SFC twice per shard: once fo
 - the server build reuses the client build's Markdown/Vue output **in the same process**, so even a cold build skips half of the page transforms;
 - later builds reuse the gzipped file in `cache/transform-cache.json.gz`, so a warm build skips them entirely.
 
-Each shard writes its own cache part and the parts are merged as each shard exits, so four workers never clobber a single file and the gzip work overlaps with rendering. The fingerprint includes the highlighter mode, so switching `--shiki` / `--hljs` / `--no-highlight` can never serve stale HTML.
+Each shard writes its own cache part (flagged dirty); the parent unions all parts in a single read/write once every worker has exited, so four workers never clobber a single file and the whole cache is gunzipped and re-gzipped only once instead of once per shard. The fingerprint includes the highlighter mode, so switching `--shiki` / `--hljs` / `--no-highlight` can never serve stale HTML.
 
 Measured on a 400-page subset with one worker:
 
