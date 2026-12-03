@@ -70,7 +70,10 @@ export function createServer(root, options = {}) {
       res.writeHead(400).end('bad request')
       return
     }
-    if (prefix && urlPath.startsWith(prefix)) urlPath = urlPath.slice(prefix.length) || '/'
+    // Only strip a real path segment: `/docs` must not clip `/documents/x`.
+    if (prefix && (urlPath === prefix || urlPath.startsWith(prefix + '/'))) {
+      urlPath = urlPath.slice(prefix.length) || '/'
+    }
     if (urlPath.includes('\0')) {
       res.writeHead(400).end('bad request')
       return
