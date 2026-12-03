@@ -614,6 +614,11 @@ if (captureSearch) {
 }
 
 try {
+  // Spawn the workers first: clearing the previous dist is a synchronous
+  // recursive delete of thousands of files (a few seconds on Windows).
+  // Starting it after spawn overlaps that cost with the workers' fixed
+  // startup/bundle phase instead of blocking every worker from starting.
+  const workerPromises = shardDirs.map((_, i) => runWorker(i))
   if (!noMerge) mergeState = createMergeState(outDir)
   // Public files are identical in every shard: link them once in the parent
   // while the workers render, instead of four times inside the shards.
@@ -628,7 +633,7 @@ try {
     })()
     publicPromise.catch(() => {})
   }
-  await Promise.all(shardDirs.map((_, i) => runWorker(i)))
+  await Promise.all(workerPromises)
   if (publicPromise) await publicPromise
   if (indexPromise) await indexPromise
   log('all shards done')
