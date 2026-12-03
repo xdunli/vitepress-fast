@@ -82,13 +82,16 @@ function* splitSections(html) {
     const title = clearHtmlTags(headingResult?.[1] ?? '').trim()
     const anchor = headingResult?.[2] ?? ''
     const content = result[i + 2]
-    if (!title || !content) continue
+    // Keep heading-only sections: their titles are still searchable.
+    if (!title && !content) continue
     let titles = parentTitles.slice(0, level)
     titles[level] = title
     titles = titles.filter(Boolean)
-    yield { anchor, titles, text: clearHtmlTags(content) }
-    if (level === 0) parentTitles = [title]
-    else parentTitles[level] = title
+    yield { anchor, titles, text: clearHtmlTags(content || '') }
+    // Drop ancestors deeper than the current heading before recording it,
+    // otherwise a later shallow heading keeps stale breadcrumbs.
+    parentTitles = parentTitles.slice(0, level)
+    parentTitles[level] = title
   }
 }
 
