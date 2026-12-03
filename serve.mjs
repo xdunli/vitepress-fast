@@ -47,7 +47,19 @@ export function createServer(root, options = {}) {
       'content-type': type,
       'cache-control': 'no-store'
     })
-    fs.createReadStream(file).pipe(res)
+    const stream = fs.createReadStream(file)
+    // The file can disappear between stat and open (e.g. a rebuild swaps the
+    // dist). Without an error handler that emits an uncaught 'error' and
+    // takes down the whole static server.
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+        res.end('not found')
+      } else {
+        res.destroy()
+      }
+    })
+    stream.pipe(res)
   }
 
   return http.createServer((req, res) => {
