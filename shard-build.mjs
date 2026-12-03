@@ -573,11 +573,16 @@ async function buildIndexFromCapture() {
   await applyIndex(index, `parent, ${docs.length} sections, ${missing} missing`)
 }
 
-function waitForCaptures(files, timeoutMs) {
+function waitForCaptures(files, timeoutMs, signal) {
   const deadline = Date.now() + timeoutMs
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const sleep = (ms) => new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    // A pending poll must not keep the process alive after a worker failed.
+    if (typeof timer.unref === 'function') timer.unref()
+  })
   return (async () => {
     for (;;) {
+      if (signal?.aborted) throw new Error('search capture wait aborted')
       if (files.every((f) => fs.existsSync(f))) return
       if (Date.now() > deadline) throw new Error('search capture timeout')
       await sleep(150)
@@ -611,11 +616,13 @@ function runIndexBuild() {
 // Start the index builder before the workers finish: it waits for the client
 // build's captures, then runs alongside SSR bundling and page rendering.
 let indexBuild = null
+const captureAbort = new AbortController()
 if (captureSearch) {
   indexBuild = (async () => {
     await waitForCaptures(
       shardDirs.map((d) => path.join(d, 'search-capture.json')),
-      20 * 60 * 1000
+      20 * 60 * 1000,
+      captureAbort.signal
     )
     return runIndexBuild()
   })()
@@ -710,6 +717,9 @@ try {
     }
   }
 } catch (err) {
+  // Stop the capture poll immediately: a failed worker never writes its
+  // capture, and leaving the 150ms timer running can hang the process.
+  captureAbort.abort()
   log('FAILED:', err?.stack || err)
   log('shards kept at', workRoot)
   process.exitCode = 1
