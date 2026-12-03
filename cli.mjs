@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // vitepress-fast CLI
 //
-// Default: sharded parallel build with VitePress' own Shiki highlighting.
+// Default: bundle once with VitePress' own Shiki highlighting, then render
+// pages in parallel from that single build (one shared client runtime).
 //   - `--hljs`          swap Shiki for highlight.js (faster, different theme)
 //   - `--no-highlight`  opt-in speed mode: fenced code is escaped, not coloured
-//   - `--workers N`     number of shard processes (default: auto, see lib/workers.mjs)
+//   - `--workers N`     number of render workers (default: auto, see lib/workers.mjs)
 //   - `--no-shard`      use the single-process parallel client/server path
-//   - `--shared`        experimental: bundle once, render shards from it (slower)
+//   - `--shard`         legacy per-shard bundling (faster, but cross-shard SPA is unsafe)
 //   - `--externalize`   experimental: client shell once + per-shard page chunks + SSR (slower)
 //   - `--snapshot`      opt-in local snapshot restore/save (not used by CI)
 //
@@ -102,12 +103,17 @@ if (!argv.includes('--no-shard')) {
     }
   }
 
-  // Bundle-reuse modes are opt-in experiments; the default per-shard build is
-  // faster because it parallelises the client/server bundles too.
-  //   --shared       bundle once, render shards from it
-  //   --externalize  client shell once + per-shard page chunks + SSR
+  // Bundle once and render pages from it by default. Per-shard bundling emits
+  // a different framework/Vue runtime for each page subset; after merge an SPA
+  // navigation into another shard loads a second runtime and ClientOnly never
+  // mounts (the page body is blank). Opt into the old path with --shard.
+  //   --shard / --no-shared  legacy per-shard bundling
+  //   --externalize          client shell once + per-shard page chunks + SSR
   const externalize = argv.includes('--externalize')
-  let shared = (argv.includes('--shared') || externalize) && !argv.includes('--no-merge')
+  const shardPath = argv.includes('--shard') || argv.includes('--no-shared')
+  let shared =
+    (!shardPath || argv.includes('--shared') || externalize) &&
+    !argv.includes('--no-merge')
   if (shared) {
     try {
       const { loadInternalFns } = await import('./lib/internals.mjs')
@@ -148,7 +154,7 @@ if (!argv.includes('--no-shard')) {
   )
   const code = await runChild(args)
   if (code !== 0) {
-    if (shared) log('bundle-reuse build failed; retry without --shared/--externalize for per-shard bundling')
+    if (shared) log('shared build failed; pass --shard to retry with per-shard bundling (cross-shard SPA navigation will be unsafe)')
     process.exit(code)
   }
 

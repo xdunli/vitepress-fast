@@ -692,6 +692,12 @@ export function vitepressFast(options = {}) {
 
     config(config, env) {
       if (env.command !== 'build') return
+      // Vite runs the config hook once for the client bundle and once for the
+      // SSR bundle. The custom fast chunking splits theme code into its own
+      // chunk; applying that split to SSR creates a circular chunk dependency
+      // (theme -> framework -> theme) and an _export_sfc TDZ crash when Node
+      // imports the SSR temp bundle. SSR keeps VitePress' native chunking.
+      const isSsr = !!(env.isSsrBuild || config.build?.ssr)
       if (process.env.VITEPRESS_FAST_DEBUG) {
         console.log('[vitepress-fast] plugin config hook', {
           fastHighlight: opts.fastHighlight,
@@ -738,10 +744,12 @@ export function vitepressFast(options = {}) {
       }
       const stableChunks = opts.stableChunks || siteConfig?.__vpFastStableChunks
       if (!rolldown && (opts.fastChunks || opts.rollupCache || stableChunks)) {
-        next.rollupOptions = { ...rollup }
+        // Preserve rollupOptions set above (e.g. treeshake: false) instead of
+        // clobbering them with the incoming config.
+        next.rollupOptions = { ...rollup, ...(next.rollupOptions || {}) }
         if (opts.fastChunks || stableChunks) {
           next.rollupOptions.output = { ...output }
-          if (opts.fastChunks) {
+          if (opts.fastChunks && !isSsr) {
             next.rollupOptions.output.manualChunks = makeManualChunks(siteConfig)
           }
           if (stableChunks) {
