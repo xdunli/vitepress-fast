@@ -51,10 +51,33 @@ for (const { data, count } of captures) {
   parts += count
 }
 
+// VitePress excludes pages whose frontmatter sets `search: false`; the
+// precompute path honours it via env.frontmatter, but the capture path only
+// has rendered HTML. Read the source frontmatter directly so the default
+// capture build indexes exactly the same set of pages.
+function searchDisabled(page) {
+  const file = path.join(cfg.srcDir, page)
+  let raw
+  try {
+    raw = fs.readFileSync(file, 'utf8')
+  } catch {
+    return false
+  }
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)
+  if (!fm) return false
+  // Only match a top-level `search: false` key (no indentation).
+  return /(?:^|\r?\n)search\s*:\s*false\s*(?:#.*)?(?=\r?\n|$)/m.test(fm[1])
+}
+
 const ctx = createSearchContext(cfg, vp)
 const docs = []
 let missing = 0
+let skipped = 0
 for (const page of cfg.pages) {
+  if (searchDisabled(page)) {
+    skipped++
+    continue
+  }
   const html = merged[page]
   if (html === undefined) {
     missing++
@@ -68,7 +91,7 @@ const tmp = `${outFile}.${process.pid}.tmp`
 fs.writeFileSync(tmp, JSON.stringify(index))
 fs.renameSync(tmp, outFile)
 const line =
-  `[search-index] pages=${cfg.pages.length} sections=${docs.length} missing=${missing} parts=${parts} bytes=${fs.statSync(outFile).size}`
+  `[search-index] pages=${cfg.pages.length} sections=${docs.length} skipped=${skipped} missing=${missing} parts=${parts} bytes=${fs.statSync(outFile).size}`
 console.log(line)
 if (missing > 0) {
   // A partial miss can be legitimate (e.g. pages restored from the HTML
