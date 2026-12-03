@@ -425,7 +425,9 @@ async function mergeShikiCacheParts(dirs) {
   }
   fs.mkdirSync(path.dirname(target), { recursive: true })
   const payload = zlib.gzipSync(Buffer.from(JSON.stringify({ salt, entries: merged })), { level: 9 })
-  fs.writeFileSync(target, payload)
+  const tmp = `${target}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, payload)
+  fs.renameSync(tmp, target)
   log(
     `shiki cache: ${Object.keys(merged).length} blocks from ${parts} parts -> ${(
       payload.length / 1024 / 1024
@@ -479,7 +481,11 @@ async function mergeTransformCacheParts(dirs) {
       { level: 6 }
     )
     fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.writeFileSync(target, payload)
+    // Write-then-rename: a crash mid-write must not truncate a cache that
+    // took every worker a full build to produce.
+    const tmp = `${target}.${process.pid}.tmp`
+    fs.writeFileSync(tmp, payload)
+    fs.renameSync(tmp, target)
     transformCacheEntries = Object.keys(entries).length
   } catch {}
 }
