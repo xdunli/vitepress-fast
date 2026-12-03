@@ -252,7 +252,7 @@ if (cacheCommand) {
       console.log(
         `[vitepress-fast] pruned ${result.removed} HTML generation${
           result.removed === 1 ? '' : 's'
-        } (${result.files} files, ${formatBytes(result.bytes)}); kept the newest ${keep}`
+        } (${result.files} file${result.files === 1 ? '' : 's'}, ${formatBytes(result.bytes)}); kept the newest ${keep}`
       )
     }
     process.exit(0)
