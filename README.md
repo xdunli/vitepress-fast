@@ -273,13 +273,13 @@ The cache is opt-in because it skips VitePress' SSR hooks. If your theme injects
 Old cache generations are not deleted automatically. Inspect and clean them with the built-in cache commands:
 
 ```bash
-vitepress-fast cache info                 # files, bytes, HTML generations
+vitepress-fast cache info                 # files, bytes, HTML generations and per-generation sizes
 vitepress-fast cache info --json          # machine-readable
-vitepress-fast cache clean --html-only    # drop only the HTML cache
+vitepress-fast cache clean --html-only    # drop only html/ (other files are left alone)
 vitepress-fast cache clean                # drop the whole vitepress-fast cache
 ```
 
-Both commands accept `--cache-dir <dir>`; `cache info` exits 0 even when the directory does not exist yet. `cache clean` refuses a directory that contains non-cache files unless you add `--force`, so a mistyped cache path cannot delete a project folder.
+Both commands accept `--cache-dir <dir>`; `cache info` exits 0 even when the directory does not exist yet. `cache clean` refuses a directory that contains non-cache files unless you add `--force`, so a mistyped cache path cannot delete a project folder; `--html-only` only touches `html/`, so unrelated files do not block it.
 
 ## Transform cache
 
