@@ -95,6 +95,24 @@ function mergeSitemaps(shardDirs, finalOut, log) {
   log(`sitemap: merged ${entries.size} URLs from ${shardDirs.length} shards`)
 }
 
+/**
+ * VitePress 1.6 inlines the page hash map into every HTML file:
+ *   window.__VP_HASH_MAP__=JSON.parse("{\"index.md\":\"...\"}")
+ * A shard only knows its own pages, so after merging every page must be given
+ * the union or client-side navigation to another shard fails. VitePress 2
+ * uses a metadata chunk instead, which is rewritten above.
+ */
+const INLINE_HASH_MAP_RE = /window\.__VP_HASH_MAP__=JSON\.parse\(("(?:\\.|[^"\\])*")\)/
+
+export function rewriteInlineHashMap(html, hashmapJson) {
+  if (typeof html !== 'string' || !html.includes('__VP_HASH_MAP__')) return null
+  const next = html.replace(
+    INLINE_HASH_MAP_RE,
+    `window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(hashmapJson)})`
+  )
+  return next === html ? null : next
+}
+
 export async function finalizeMerge(shardDirs, state, log = console.log) {
   const hashmap = {}
   const shardHashmaps = await Promise.all(
@@ -140,10 +158,26 @@ export async function finalizeMerge(shardDirs, state, log = console.log) {
 
   mergeSitemaps(shardDirs, state.finalOut, log)
 
+  // 1.6.x has no metadata chunk: the map is inlined in every page.
+  const hashmapJson = JSON.stringify(hashmap)
+  let inlineRewritten = 0
+  for (const rel of state.seen) {
+    if (!rel.endsWith('.html')) continue
+    const file = path.join(state.finalOut, rel)
+    try {
+      const html = fs.readFileSync(file, 'utf8')
+      const next = rewriteInlineHashMap(html, hashmapJson)
+      if (next) {
+        fs.writeFileSync(file, next)
+        inlineRewritten++
+      }
+    } catch {}
+  }
+
   log(
     `merged ${shardDirs.length} shards: ${state.seen.size} files, ${
       Object.keys(hashmap).length
-    } page hashes, ${state.metadataFiles.length} metadata chunks, skipped ${state.skipped} duplicate 404`
+    } page hashes, ${state.metadataFiles.length} metadata chunks, ${inlineRewritten} inline maps, skipped ${state.skipped} duplicate 404`
   )
   return { files: state.seen.size, pages: Object.keys(hashmap).length }
 }
