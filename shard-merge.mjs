@@ -27,6 +27,11 @@ export function createMergeState(finalOut) {
 export function mergeShardPartial(shardDir, state, shardIndex) {
   const src = path.join(shardDir, 'dist')
   if (!fs.existsSync(src)) throw new Error(`missing shard dist: ${src}`)
+  // Collect the accepted files first, creating each target directory once:
+  // a recursive mkdirSync per file (thousands per shard) is a fixed cost on
+  // Windows, where each call stats every path component.
+  const accepted = []
+  const dirs = new Set()
   for (const { abs, rel } of walk(src)) {
     if (rel === 'hashmap.json') continue
     if (rel === '404.html' && shardIndex > 0) {
@@ -38,7 +43,11 @@ export function mergeShardPartial(shardDir, state, shardIndex) {
     if (state.seen.has(rel)) continue
     state.seen.add(rel)
     const to = path.join(state.finalOut, rel)
-    fs.mkdirSync(path.dirname(to), { recursive: true })
+    dirs.add(path.dirname(to))
+    accepted.push({ abs, rel, to })
+  }
+  for (const dir of dirs) fs.mkdirSync(dir, { recursive: true })
+  for (const { abs, rel, to } of accepted) {
     try {
       fs.linkSync(abs, to)
     } catch {
