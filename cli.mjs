@@ -192,6 +192,8 @@ log(`vitepress ${vp.version}${vp.isV2 ? ' (rolldown)' : ''}`)
 
 try {
   const cfg = await resolveConfig(root, 'build', 'production')
+  // --out-dir must apply to the single-process path too, not just shards.
+  if (outDirOverride) cfg.outDir = path.resolve(outDirOverride)
   const outDir = cfg.outDir
   const buildTimeFile = path.join(repoRoot, '.buildtime')
   const buildTime = fs.existsSync(buildTimeFile)
@@ -218,6 +220,8 @@ try {
   log(snapshotMode ? 'snapshot MISS; running full build' : 'no snapshot; running full build')
   await build(root, {
     onAfterConfigResolve(siteConfig) {
+      // build() re-resolves the config; re-apply --out-dir to the real one.
+      if (outDirOverride) siteConfig.outDir = path.resolve(outDirOverride)
       if (limit > 0) {
         siteConfig.pages = siteConfig.pages.slice(0, limit)
         siteConfig.ignoreDeadLinks = true
