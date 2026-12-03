@@ -20,7 +20,7 @@ VitePress 默认在单个 Node 进程里渲染整站。`vitepress-fast` 把页�
 | 参考站点 | 页面数 | 冷构建 |
 | --- | ---: | ---: |
 | 原生 VitePress | 1300+ | 330 s |
-| **vitepress-fast** | 1300+ | **62–89 s** |
+| **vitepress-fast**（共享 bundle，SPA 安全） | 1300+ | **~141 s** |
 
 每次测量都从空缓存、空输出目录开始，和 CI 干净 checkout 的条件一致。
 
@@ -85,8 +85,10 @@ CLI 默认在 `./docs` 找站点，并从项目里解析 `vitepress`，所以用
 | --- | ---: | ---: |
 | 原生 VitePress，单进程 | 330 s | 1× |
 | `--no-shard`（并行 client/server） | 294 s | 1.1× |
-| **4 worker，Shiki（默认）** | **84 s** | **3.9×** |
-| **4 worker，highlight.js** | **62–89 s** | **3.7–5.3×** |
+| **共享 bundle + 4 渲染 worker，Shiki（默认）** | **~141 s** | **2.3×** |
+| 旧版 `--shard`，4 worker，highlight.js | 62–89 s | 3.7–5.3× |
+
+默认使用单一共享客户端 bundle（SPA 安全）。旧的按分片打包路径仍可通过 `--shard` / `--no-shared` 启用；下面列出的旧耗时仅供参考。
 
 默认配置，同一台 8 核 / 24 GB 机器上的多次干净构建：
 
@@ -175,9 +177,10 @@ vitepress-fast [选项]
 | `--hljs` | 关 | 改用 highlight.js 渲染代码 |
 | `--no-highlight` | 关 | 代码块只转义、不上色 |
 | `--no-shard` | 关 | 单进程路径，只并行打包 client/server |
+| `--shard` / `--no-shared` | 关 | 旧版按分片打包（更快，但跨分片 SPA 跳转不安全） |
 | `--save-shiki-cache` | 关 | 把 Shiki 渲染结果落盘，供后续构建复用 |
 | `--cache-transforms` / `--no-cache-transforms` | 开 | 缓存 Markdown→Vue 转换（见[转换缓存](#转换缓存)） |
-| `--shared` | 关 | 实验功能：只打包一次再分片渲染 |
+| `--shared` | 开 | 只打包一次再分片渲染（默认；只保留一份客户端 runtime，SPA 跳转才正常） |
 | `--externalize` | 关 | 实验功能：外壳一次 + 每分片 page chunk + SSR（隐含 `--shared`） |
 | `--no-treeshake` | 关 | 关闭 Rollup tree-shaking（外壳打包更快；部分站点 JS 会变大） |
 | `--concurrency <n>` | VitePress 默认 | SSR 渲染并发数 |

@@ -20,7 +20,7 @@ VitePress renders a whole documentation site in one Node process. `vitepress-fas
 | Reference site | Pages | Cold build |
 | --- | ---: | ---: |
 | Stock VitePress | 1300+ | 330 s |
-| **vitepress-fast** | 1300+ | **62–89 s** |
+| **vitepress-fast** (shared bundle, SPA-safe) | 1300+ | **~141 s** |
 
 Every run starts from an empty cache and a clean output directory, the same way a CI job does.
 
@@ -87,8 +87,10 @@ The CLI looks for the site in `./docs` and reads `vitepress` from the project, s
 | --- | ---: | ---: |
 | Stock VitePress, one process | 330 s | 1× |
 | `--no-shard` (parallel client/server) | 294 s | 1.1× |
-| **4 workers, Shiki (default)** | **84 s** | **3.9×** |
-| **4 workers, highlight.js** | **62–89 s** | **3.7–5.3×** |
+| **shared bundle + 4 render workers, Shiki (default)** | **~141 s** | **2.3×** |
+| legacy `--shard`, 4 workers, highlight.js | 62–89 s | 3.7–5.3× |
+
+The default uses one shared client bundle (SPA-safe). The legacy per-shard path is still available via `--shard` / `--no-shared`; its older timings are listed below for reference.
 
 Default configuration, repeated clean builds on the same 8-core / 24 GB machine:
 
@@ -177,9 +179,10 @@ vitepress-fast [options]
 | `--hljs` | off | Render code with highlight.js instead of Shiki |
 | `--no-highlight` | off | Escape fenced code as plain text |
 | `--no-shard` | off | Single-process path with parallel client/server bundling |
+| `--shard` / `--no-shared` | off | Legacy per-shard bundling (faster, but cross-shard SPA navigation is unsafe) |
 | `--save-shiki-cache` | off | Persist rendered Shiki blocks for later builds |
 | `--cache-transforms` / `--no-cache-transforms` | on | Cache Markdown→Vue transforms between builds (see [Transform cache](#transform-cache)) |
-| `--shared` | off | Experimental: bundle once and render shards from it |
+| `--shared` | on | Bundle once and render shards from it (default; keeps a single client runtime so SPA navigation works) |
 | `--externalize` | off | Experimental: client shell once + per-shard page chunks + SSR (implies `--shared`) |
 | `--no-treeshake` | off | Skip Rollup tree-shaking (faster shell bundle; may enlarge JS on some sites) |
 | `--concurrency <n>` | VitePress default | SSR render concurrency |
