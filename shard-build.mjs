@@ -387,12 +387,6 @@ function runWorker(i) {
           return reject(err)
         }
       }
-      if (limit === 0) {
-        try {
-          const part = path.join(shardDirs[i], 'transform-cache.json.gz')
-          if (fs.existsSync(`${part}.dirty`)) mergeTransformCachePart(part)
-        } catch {}
-      }
       resolve()
     })
   })
@@ -440,29 +434,48 @@ async function mergeShikiCacheParts(dirs) {
 }
 
 let transformCacheEntries = 0
-// Each worker writes its own transform-cache part. Union it into the package
-// cache as soon as the worker exits, so the gzip work overlaps with the other
-// shards' rendering instead of running after the build.
-function mergeTransformCachePart(file) {
-  if (!fs.existsSync(file)) return
+// Each worker writes its own transform-cache part (flagged with a `.dirty`
+// marker). Union them into the package cache once, after all workers have
+// exited: merging per worker re-gunzips, re-parses and re-gzips the whole
+// target cache once per shard, which dominates the merge phase on a large
+// site. The parts stay on disk until this runs (shard dirs are removed only
+// after the merge), so a build interrupted before the merge still leaves
+// them for the next run to union in.
+async function mergeTransformCacheParts(dirs) {
   const target = path.join(here, 'cache', 'transform-cache.json.gz')
-  let data
-  try {
-    data = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'))
-  } catch {
-    return
+  const parts = []
+  for (const dir of dirs) {
+    const file = path.join(dir, 'transform-cache.json.gz')
+    if (fs.existsSync(file) && fs.existsSync(`${file}.dirty`)) parts.push(file)
   }
-  if (!data?.entries) return
-  let current = null
+  if (!parts.length) return
+  const loaded = await Promise.all(
+    parts.map(async (file) => {
+      try {
+        return JSON.parse(zlib.gunzipSync(await fs.promises.readFile(file)).toString('utf8'))
+      } catch {
+        return null
+      }
+    })
+  )
+  let fingerprint = null
+  const entries = {}
+  for (const data of loaded) {
+    if (!data?.entries) continue
+    if (fingerprint === null) fingerprint = data.fingerprint
+    if (data.fingerprint !== fingerprint) continue
+    Object.assign(entries, data.entries)
+  }
+  if (fingerprint === null) return
   try {
-    const cur = JSON.parse(zlib.gunzipSync(fs.readFileSync(target)).toString('utf8'))
-    if (cur.version === CACHE_VERSION && cur.fingerprint === data.fingerprint) current = cur
+    const cur = JSON.parse(zlib.gunzipSync(await fs.promises.readFile(target)).toString('utf8'))
+    if (cur.version === CACHE_VERSION && cur.fingerprint === fingerprint) {
+      Object.assign(entries, cur.entries)
+    }
   } catch {}
-  const entries = current?.entries || {}
-  Object.assign(entries, data.entries)
   try {
     const payload = zlib.gzipSync(
-      Buffer.from(JSON.stringify({ version: CACHE_VERSION, fingerprint: data.fingerprint, entries })),
+      Buffer.from(JSON.stringify({ version: CACHE_VERSION, fingerprint, entries })),
       { level: 6 }
     )
     fs.mkdirSync(path.dirname(target), { recursive: true })
@@ -619,6 +632,7 @@ try {
   if (publicPromise) await publicPromise
   if (indexPromise) await indexPromise
   log('all shards done')
+  if (limit === 0) await mergeTransformCacheParts(shardDirs)
   if (limit === 0) {
     // Union the workers' per-page timings into the package cache so the next
     // build can balance shards by measured cost. Prune to the current page
