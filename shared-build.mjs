@@ -43,6 +43,10 @@ const hljs = argv.includes('--hljs')
 const saveShikiCache = argv.includes('--save-shiki-cache')
 const keep = argv.includes('--keep')
 const siteRoot = path.resolve(arg('root', path.join(cwd, 'docs')))
+const buildCacheDir = path.resolve(
+  arg('cache-dir', process.env.VITEPRESS_FAST_CACHE_DIR || path.join(cwd, 'node_modules', '.cache', 'vitepress-fast'))
+)
+process.env.VITEPRESS_FAST_CACHE_DIR = buildCacheDir
 
 const t0 = Date.now()
 const log = (...p) => console.log(`[shared +${((Date.now() - t0) / 1000).toFixed(2)}s]`, ...p)
@@ -80,15 +84,19 @@ cfg.cacheDir = cacheDir
 
 // ── full search index (the bundle must contain every page's entries) ───────
 const packagedIndex = path.join(
-  here,
-  'cache',
+  buildCacheDir,
   vp.isV2 ? 'search-index.v2.json' : 'search-index.json'
 )
 const packagedMeta = path.join(
-  here,
-  'cache',
+  buildCacheDir,
   vp.isV2 ? 'search-index.v2.meta.json' : 'search-index.meta.json'
 )
+// Read a cache written by an older version in the package directory; new
+// results always go to the configured location.
+const legacyIndex = path.join(here, 'cache', path.basename(packagedIndex))
+const legacyMeta = path.join(here, 'cache', path.basename(packagedMeta))
+const packagedIndexRead = fs.existsSync(packagedIndex) ? packagedIndex : legacyIndex
+const packagedMetaRead = fs.existsSync(packagedMeta) ? packagedMeta : legacyMeta
 
 function runSearchPrecompute(outFile) {
   return new Promise((resolve, reject) => {
@@ -105,15 +113,15 @@ function runSearchPrecompute(outFile) {
 }
 
 let indexFile = searchIndexArg ? path.resolve(searchIndexArg) : ''
-if (!indexFile && limit === 0 && fs.existsSync(packagedIndex) && fs.existsSync(packagedMeta)) {
+if (!indexFile && limit === 0 && fs.existsSync(packagedIndexRead) && fs.existsSync(packagedMetaRead)) {
   try {
-    const meta = JSON.parse(fs.readFileSync(packagedMeta, 'utf8'))
+    const meta = JSON.parse(fs.readFileSync(packagedMetaRead, 'utf8'))
     if (
       meta.fingerprint &&
       meta.vitepress === vp.version &&
       meta.fingerprint === await searchSourceFingerprint(cfg)
     ) {
-      indexFile = packagedIndex
+      indexFile = packagedIndexRead
       log(`search index: packaged index is up to date (vitepress ${vp.version})`)
     }
   } catch {}
@@ -124,6 +132,7 @@ if (!indexFile) {
   await runSearchPrecompute(indexFile)
   if (limit === 0) {
     try {
+      fs.mkdirSync(buildCacheDir, { recursive: true })
       fs.copyFileSync(indexFile, packagedIndex)
       fs.writeFileSync(
         packagedMeta,

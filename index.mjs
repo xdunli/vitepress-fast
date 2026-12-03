@@ -1,7 +1,6 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { makeManualChunks } from './lib/manual-chunks.mjs'
 import { getGitTimestampMap } from './lib/git-timestamps.mjs'
@@ -13,6 +12,7 @@ import {
 } from './lib/transform-cache.mjs'
 import { usesRolldown, wrapHook, isThenable } from './lib/vp-compat.mjs'
 import { pluginTag } from './lib/version.mjs'
+import { cacheReadPath, cacheWritePath } from './lib/cache-dir.mjs'
 
 const defaults = {
   fastChunks: true,
@@ -35,6 +35,7 @@ const defaults = {
   stableChunks: false,
   ssrNoExternal: ['@xterm/xterm', '@xterm/addon-fit'],
   cacheTransforms: true,
+  cacheMaxEntries: 50000,
   rollupCache: false,
   cacheFile: '',
   // Shard workers write only their new entries; the parent unions the deltas
@@ -52,13 +53,16 @@ function normalizeOptions(raw = {}) {
   // Backwards compatibility: `fastHighlight: true` meant highlight.js.
   if (raw.fastHighlight === true && raw.highlight === undefined) opts.highlight = 'hljs'
   if (!HIGHLIGHT_MODES.includes(opts.highlight)) opts.highlight = 'shiki'
+  if (raw.cacheMaxEntries === undefined) {
+    const envMax = Number(process.env.VITEPRESS_FAST_CACHE_MAX_ENTRIES)
+    if (Number.isFinite(envMax) && envMax > 0) opts.cacheMaxEntries = Math.floor(envMax)
+  }
   // Kept as a derived flag so existing call sites keep working.
   opts.fastHighlight = opts.highlight === 'hljs'
   return opts
 }
 
 const require = createRequire(import.meta.url)
-const packageDir = path.dirname(fileURLToPath(import.meta.url))
 const wrappedPlugins = new WeakSet()
 const ssrPlugins = new WeakMap()
 
@@ -457,14 +461,15 @@ function patchShikiCache(siteConfig, options = {}) {
   if (!siteConfig?.markdown || patchedShiki.has(siteConfig.markdown)) return
   patchedShiki.add(siteConfig.markdown)
   const salt = shikiCacheSalt(siteConfig)
-  const file = options.cacheFile || path.join(packageDir, 'cache', 'shiki-cache.json.gz')
+  const readFile = options.cacheFile || cacheReadPath(process.cwd(), 'shiki-cache.json.gz')
+  const writeFile = options.cacheFile || cacheWritePath(process.cwd(), 'shiki-cache.json.gz')
   const outFile = process.env.VITEPRESS_FAST_SHIKI_CACHE_OUT || ''
   let entries = null
   let dirty = false
   let hits = 0
   let misses = 0
   const store = () => {
-    if (entries === null) entries = readShikiCacheFile(file, salt) || {}
+    if (entries === null) entries = readShikiCacheFile(readFile, salt) || {}
     return entries
   }
 
@@ -513,7 +518,7 @@ function patchShikiCache(siteConfig, options = {}) {
     }
     if (!save || !dirty) return
     try {
-      writeShikiCacheFile(outFile || file, salt, store())
+      writeShikiCacheFile(outFile || writeFile, salt, store())
       dirty = false
     } catch {}
   }
@@ -541,7 +546,7 @@ export function vitepressFast(options = {}) {
   const state = {
     cache: null,
     fingerprint: '',
-    file: opts.cacheFile || path.join(packageDir, 'cache', 'transform-cache.json.gz'),
+    file: opts.cacheFile || cacheWritePath(process.cwd(), 'transform-cache.json.gz'),
     dirty: false,
     closes: 0,
     saved: false,
@@ -563,7 +568,10 @@ export function vitepressFast(options = {}) {
     // created, so the runtime option (not the captured one) wins.
     if (opts.cacheFile) state.file = opts.cacheFile
     state.fingerprint = configFingerprint(siteConfig, opts.highlight)
-    state.cache = loadTransformCache(state.file, state.fingerprint)
+    // Read the legacy package cache once after an upgrade; new entries are
+    // always written to the configured (out-of-package) location.
+    const readFile = opts.cacheFile || cacheReadPath(process.cwd(), 'transform-cache.json.gz')
+    state.cache = loadTransformCache(readFile, state.fingerprint)
     if (opts.profile || debugCache) {
       console.log(
         `[vitepress-fast] transform cache ${state.cache.loaded ? 'loaded' : 'empty'} (${state.cache.entries.size} entries) fp=${state.fingerprint.slice(0, 10)} ${state.file}`
@@ -584,7 +592,7 @@ export function vitepressFast(options = {}) {
           [...state.dirtyKeys].map((k) => [k, state.cache.entries.get(k)]).filter(([, v]) => v !== undefined)
         )
       : state.cache.entries
-    const result = saveTransformCache(state.file, state.fingerprint, toSave)
+    const result = saveTransformCache(state.file, state.fingerprint, toSave, opts.cacheMaxEntries)
     if (result) {
       // Marker for the parent: only dirty parts need to be merged.
       try {

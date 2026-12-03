@@ -82,9 +82,12 @@ function makeHtmlCache(config, dir, fp) {
 
       // 1. Head links measured against this build's chunk names.
       if (ctx.appChunk?.fileName) {
+        // Keep any extra attributes (crossorigin, nonce, ...) but swap the
+        // content-hashed app URL for this build's chunk; a stale URL breaks
+        // the whole page after a cache hit.
         html = html.replace(
-          /<script type="module" src="[^"]*assets\/app\.[^"]*\.js"><\/script>/,
-          `<script type="module" src="${base}${ctx.appChunk.fileName}"></script>`
+          /(<script\b[^>]*\bsrc=")[^"]*assets\/app\.[^"]*\.js("[^>]*><\/script>)/,
+          `$1${base}${ctx.appChunk.fileName}$2`
         )
       }
       if (ctx.cssChunk?.fileName) {

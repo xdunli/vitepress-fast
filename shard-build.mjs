@@ -21,6 +21,7 @@ import { linkPublicDir } from './index.mjs'
 import { resolveWorkers } from './lib/workers.mjs'
 import { vitepressInfo } from './lib/vp-compat.mjs'
 import { CACHE_VERSION } from './lib/transform-cache.mjs'
+import { cacheReadPath } from './lib/cache-dir.mjs'
 import { createSearchContext, docsFromHtml, buildSearchIndex } from './lib/search-docs.mjs'
 import { searchSourceFingerprint } from './lib/search-fingerprint.mjs'
 
@@ -50,6 +51,9 @@ const keep = argv.includes('--keep')
 const htmlCache = argv.includes('--html-cache')
 const noMerge = argv.includes('--no-merge')
 const siteRoot = path.resolve(arg('root', path.join(cwd, 'docs')))
+const cacheDir = path.resolve(
+  arg('cache-dir', process.env.VITEPRESS_FAST_CACHE_DIR || path.join(cwd, 'node_modules', '.cache', 'vitepress-fast'))
+)
 
 const t0 = Date.now()
 const log = (...p) => console.log(`[shard +${((Date.now() - t0) / 1000).toFixed(2)}s]`, ...p)
@@ -71,7 +75,7 @@ const roundRobin = process.env.VITEPRESS_FAST_ROUND_ROBIN === '1'
 let measuredCosts = null
 if (limit === 0 && workers > 1) {
   try {
-    const file = path.join(here, 'cache', 'page-costs.json')
+    const file = path.join(cacheDir, 'page-costs.json')
     if (fs.existsSync(file)) measuredCosts = JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch {}
 }
@@ -208,15 +212,19 @@ if (htmlCache) {
 }
 
 const packagedIndex = path.join(
-  here,
-  'cache',
+  cacheDir,
   vp.isV2 ? 'search-index.v2.json' : 'search-index.json'
 )
 const packagedMeta = path.join(
-  here,
-  'cache',
+  cacheDir,
   vp.isV2 ? 'search-index.v2.meta.json' : 'search-index.meta.json'
 )
+const packagedIndexRead = fs.existsSync(packagedIndex)
+  ? packagedIndex
+  : path.join(here, 'cache', path.basename(packagedIndex))
+const packagedMetaRead = fs.existsSync(packagedMeta)
+  ? packagedMeta
+  : path.join(here, 'cache', path.basename(packagedMeta))
 
 // Hashing every Markdown source is not cheap on a large site. The packaged
 // index check, saveIndexCache and applyIndex all need the same value: compute
@@ -243,15 +251,15 @@ function runSearchPrecompute(outFile) {
 }
 
 let indexFile = searchIndex ? path.resolve(searchIndex) : ''
-if (!indexFile && limit === 0 && fs.existsSync(packagedIndex) && fs.existsSync(packagedMeta)) {
+if (!indexFile && limit === 0 && fs.existsSync(packagedIndexRead) && fs.existsSync(packagedMetaRead)) {
   try {
-    const meta = JSON.parse(fs.readFileSync(packagedMeta, 'utf8'))
+    const meta = JSON.parse(fs.readFileSync(packagedMetaRead, 'utf8'))
     if (
       meta.fingerprint &&
       meta.vitepress === vp.version &&
       meta.fingerprint === await getSrcFingerprint()
     ) {
-      indexFile = packagedIndex
+      indexFile = packagedIndexRead
       log(`search index: packaged index is up to date (vitepress ${vp.version})`)
     }
   } catch {}
@@ -347,7 +355,7 @@ function runWorker(i) {
     if (captureSearch) args.push('--capture-search', path.join(shardDirs[i], 'search-capture.json'))
     if (pageAssignment) args.push('--pages-file', path.join(workRoot, `pages-${i}.json`))
     if (htmlCache && htmlFp) {
-      args.push('--html-cache-dir', path.join(here, 'cache', 'html'), '--html-fp', htmlFp)
+      args.push('--html-cache-dir', path.join(cacheDir, 'html'), '--html-fp', htmlFp)
     }
 
     if (limit > 0) args.push('--limit', String(limit))
@@ -359,7 +367,11 @@ function runWorker(i) {
     if (argv.includes('--no-treeshake')) args.push('--no-treeshake')
     const concurrency = arg('concurrency', '')
     if (concurrency) args.push('--concurrency', concurrency)
-    const env = { ...process.env, NODE_OPTIONS: '--max-old-space-size=3072' }
+    const env = {
+      ...process.env,
+      NODE_OPTIONS: '--max-old-space-size=3072',
+      VITEPRESS_FAST_CACHE_DIR: cacheDir
+    }
     if (process.env.VITEPRESS_FAST_CPU_PROFILE) {
       const dir = path.join(cwd, 'profiles')
       fs.mkdirSync(dir, { recursive: true })
@@ -403,7 +415,7 @@ function runWorker(i) {
 // Each worker dumped the entries it rendered into its own shard directory.
 // Union them into the package cache so later builds can skip Shiki entirely.
 async function mergeShikiCacheParts(dirs) {
-  const target = path.join(here, 'cache', 'shiki-cache.json.gz')
+  const target = path.join(cacheDir, 'shiki-cache.json.gz')
   const merged = {}
   let salt = null
   let parts = 0
@@ -452,7 +464,7 @@ let transformCacheEntries = 0
 // after the merge), so a build interrupted before the merge still leaves
 // them for the next run to union in.
 async function mergeTransformCacheParts(dirs) {
-  const target = path.join(here, 'cache', 'transform-cache.json.gz')
+  const target = path.join(cacheDir, 'transform-cache.json.gz')
   const parts = []
   for (const dir of dirs) {
     const file = path.join(dir, 'transform-cache.json.gz')
@@ -488,8 +500,17 @@ async function mergeTransformCacheParts(dirs) {
       if (data?.fingerprint === fingerprint && data?.entries) base = data.entries
     }
     const merged = { ...base, ...entries }
+    const maxEntries = Number(process.env.VITEPRESS_FAST_CACHE_MAX_ENTRIES) || 50000
+    let finalEntries = merged
+    const keys = Object.keys(merged)
+    if (keys.length > maxEntries) {
+      // Object insertion order puts the oldest base entries first; keep the
+      // newest tail so a large site cannot grow one gzip without bound.
+      finalEntries = {}
+      for (const key of keys.slice(-maxEntries)) finalEntries[key] = merged[key]
+    }
     const payload = zlib.gzipSync(
-      Buffer.from(JSON.stringify({ version: CACHE_VERSION, fingerprint, entries: merged })),
+      Buffer.from(JSON.stringify({ version: CACHE_VERSION, fingerprint, entries: finalEntries })),
       { level: 6 }
     )
     fs.mkdirSync(path.dirname(target), { recursive: true })
@@ -498,7 +519,7 @@ async function mergeTransformCacheParts(dirs) {
     const tmp = `${target}.${process.pid}.tmp`
     fs.writeFileSync(tmp, payload)
     fs.renameSync(tmp, target)
-    transformCacheEntries = Object.keys(merged).length
+    transformCacheEntries = Object.keys(finalEntries).length
   } catch {}
 }
 
@@ -506,7 +527,7 @@ async function mergeTransformCacheParts(dirs) {
 // worker. Each worker saves back to its own file; the parts are merged after
 // the build (concurrent writes to one gzipped file would clobber each other).
 if (limit === 0) {
-  const pkgCache = path.join(here, 'cache', 'transform-cache.json.gz')
+  const pkgCache = cacheReadPath(cwd, 'transform-cache.json.gz', process.env, path.join(here, 'cache'))
   if (fs.existsSync(pkgCache)) {
     for (const dir of shardDirs) {
       fs.mkdirSync(dir, { recursive: true })
@@ -686,7 +707,7 @@ try {
       try {
         const prune = {}
         for (const page of pagesAll) if (costs[page]) prune[page] = costs[page]
-        atomicWriteSync(path.join(here, 'cache', 'page-costs.json'), JSON.stringify(prune))
+        atomicWriteSync(path.join(cacheDir, 'page-costs.json'), JSON.stringify(prune))
       } catch {}
     }
   }
@@ -737,3 +758,5 @@ try {
   log('shards kept at', workRoot)
   process.exitCode = 1
 }
+
+
