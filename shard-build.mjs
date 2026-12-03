@@ -325,6 +325,9 @@ if (!indexFile) {
       log('search index: generating for the whole site (in parallel with the bundles)...')
       indexPending = true
       indexPromise = runSearchPrecompute(indexFile).then(saveIndexCache)
+      // The Promise is awaited only after all workers finish; attach a handler
+      // now so a failure during rendering is not an unhandled rejection.
+      indexPromise.catch(() => {})
     }
   } else {
     // Build the index from the HTML the shards already render. The client
@@ -345,6 +348,15 @@ if (!indexFile) {
 log(
   `pages=${totalPages} workers=${workers} (${workerPlan.source}) vitepress=${vp.version}${vp.isV2 ? ' rolldown' : ''} highlight=${noHighlight ? 'off' : hljs ? 'hljs' : 'shiki'} out=${outDir}`
 )
+
+// Track live worker processes so one failure can stop the rest instead of
+// waiting for every sibling to finish rendering.
+const workerChildren = new Set()
+function stopWorkers() {
+  for (const child of workerChildren) {
+    try { child.kill() } catch {}
+  }
+}
 
 function runWorker(i) {
   return new Promise((resolve, reject) => {
@@ -388,14 +400,23 @@ function runWorker(i) {
       env,
       stdio: 'inherit'
     })
-    child.on('error', reject)
+    workerChildren.add(child)
+    child.on('error', (err) => {
+      stopWorkers()
+      reject(err)
+    })
     child.on('exit', (code) => {
-      if (code !== 0) return reject(new Error(`worker ${i} exited ${code}`))
+      workerChildren.delete(child)
+      if (code !== 0) {
+        stopWorkers()
+        return reject(new Error(`worker ${i} exited ${code}`))
+      }
       // Merge this shard now, while the remaining workers still render.
       if (mergeState) {
         try {
           mergeShardPartial(shardDirs[i], mergeState, i)
         } catch (err) {
+          stopWorkers()
           return reject(err)
         }
       }
