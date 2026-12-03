@@ -150,7 +150,7 @@ await build(root, {
             noCompressedSize: false,
             cssMinify: false,
             hardlinkPublic: false,
-            treeshake: true,
+            treeshake: treeshake === false ? false : true,
             profile: false
           }
         : {})
