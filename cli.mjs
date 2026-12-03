@@ -68,7 +68,7 @@ const workerPlan = resolveWorkers(arg('workers', ''))
 const workers = workerPlan.workers
 const noHighlight = argv.includes('--no-highlight')
 const snapshotDir = path.resolve(arg('snapshot-dir', path.join(here, 'snapshot')))
-const pluginTag = 'vitepress-fast@0.4.0'
+const pluginTag = 'vitepress-fast@0.2.0'
 
 const t0 = Date.now()
 const log = (...p) => console.log(`[vitepress-fast +${((Date.now() - t0) / 1000).toFixed(2)}s]`, ...p)

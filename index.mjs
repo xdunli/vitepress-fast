@@ -88,7 +88,7 @@ function siteRequireBase(siteConfig) {
 function configFingerprint(siteConfig, highlightMode = 'shiki') {
   const from = siteRequireBase(siteConfig)
   const parts = [
-    'vitepress-fast@0.4.0',
+    'vitepress-fast@0.2.0',
     process.versions.node,
     packageVersion('vitepress', from),
     packageVersion('vue', from),

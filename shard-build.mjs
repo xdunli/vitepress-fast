@@ -666,8 +666,7 @@ try {
       try {
         const prune = {}
         for (const page of pagesAll) if (costs[page]) prune[page] = costs[page]
-        fs.mkdirSync(path.join(here, 'cache'), { recursive: true })
-        fs.writeFileSync(path.join(here, 'cache', 'page-costs.json'), JSON.stringify(prune))
+        atomicWriteSync(path.join(here, 'cache', 'page-costs.json'), JSON.stringify(prune))
       } catch {}
     }
   }
