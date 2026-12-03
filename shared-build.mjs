@@ -424,6 +424,7 @@ fs.writeFileSync(stateFile, JSON.stringify(state))
 log(`state: ${(fs.statSync(stateFile).size / 1024).toFixed(0)} KB`)
 
 // ── render page shards from the shared bundle ─────────────────────────────
+const renderChildren = new Set()
 function runRender(i) {
   return new Promise((resolve, reject) => {
     const args = [
@@ -443,15 +444,35 @@ function runRender(i) {
       env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=3072' },
       stdio: 'inherit'
     })
-    child.on('error', reject)
-    child.on('exit', (code) =>
-      code === 0 ? resolve() : reject(new Error(`render worker ${i} exited ${code}`))
-    )
+    renderChildren.add(child)
+    const settle = (err, code) => {
+      renderChildren.delete(child)
+      if (err) reject(err)
+      else if (code === 0) resolve()
+      else reject(new Error(`render worker ${i} exited ${code}`))
+    }
+    child.on('error', (err) => settle(err))
+    child.on('exit', (code) => settle(null, code))
   })
 }
 
+function stopRenderWorkers() {
+  for (const child of renderChildren) {
+    try {
+      child.kill()
+    } catch {}
+  }
+}
+
   const tr = Date.now()
-  await Promise.all(Array.from({ length: workers }, (_, i) => runRender(i)))
+  try {
+    await Promise.all(Array.from({ length: workers }, (_, i) => runRender(i)))
+  } catch (err) {
+    // A failed worker must not leave siblings writing into the dist after
+    // the parent has already reported the build as failed.
+    stopRenderWorkers()
+    throw err
+  }
   log(`render: ${((Date.now() - tr) / 1000).toFixed(2)}s`)
 
   // ── finalize: hashmap, icons, sitemap ───────────────────────────────────
