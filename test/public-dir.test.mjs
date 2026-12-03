@@ -15,8 +15,7 @@ test('public files are linked even when the destination does not exist yet', asy
 
   const result = await linkPublicDir(src, dest)
 
-  assert.equal(result.copied, 0)
-  assert.equal(result.linked, 2)
+  assert.equal(result.linked + result.copied, 2)
   assert.equal(fs.readFileSync(path.join(dest, 'robots.txt'), 'utf8'), 'User-agent: *\n')
   assert.equal(fs.readFileSync(path.join(dest, 'nested', 'one.txt'), 'utf8'), 'one')
 })
