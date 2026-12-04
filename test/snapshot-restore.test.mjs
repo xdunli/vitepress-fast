@@ -24,14 +24,19 @@ test('snapshot restore rewrites build time without touching the snapshot', async
   const snapshot = path.join(root, 'snapshot')
   const out = path.join(root, 'out')
   fs.mkdirSync(dist, { recursive: true })
-  fs.writeFileSync(path.join(dist, 'index.html'), '<footer>Build Time old</footer>')
+  fs.writeFileSync(
+    path.join(dist, 'index.html'),
+    '<body><code>old</code><footer>Build Time old</footer></body>'
+  )
 
   saveSnapshot(snapshot, dist, 'fp', 'old')
   const meta = JSON.parse(fs.readFileSync(path.join(snapshot, 'meta.json'), 'utf8'))
   assert.equal(meta.buildTime, 'old')
 
   await restoreSnapshot(snapshot, out, 'new')
-  assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /Build Time new/)
+  const restored = fs.readFileSync(path.join(out, 'index.html'), 'utf8')
+  assert.match(restored, /Build Time new/)
+  assert.match(restored, /<code>old<\/code>/)
   assert.match(
     fs.readFileSync(path.join(snapshot, 'dist', 'index.html'), 'utf8'),
     /Build Time old/,
