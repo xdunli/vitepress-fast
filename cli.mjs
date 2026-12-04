@@ -117,7 +117,7 @@ Serve
 Cache
   vitepress-fast cache info [--json] [--cache-dir <dir>]
   vitepress-fast cache clean [--html-only] [--force] [--cache-dir <dir>]
-  vitepress-fast cache prune [--html-keep <n>] [--cache-dir <dir>]
+  vitepress-fast cache prune [--html-keep <n>] [--dry-run] [--force] [--cache-dir <dir>]
 
 Environment
   VITEPRESS_FAST_WORKERS        worker count when --workers is absent
