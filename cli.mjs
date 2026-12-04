@@ -465,6 +465,17 @@ const buildConcurrency = requireInt('concurrency', arg('concurrency', '0'), 0, 6
 const noHighlight = argv.includes('--no-highlight')
 const snapshotDir = path.resolve(arg('snapshot-dir', path.join(here, 'snapshot')))
 const pluginTag = makePluginTag()
+const customSearchIndex = arg('search-index', '')
+function searchIndexTag() {
+  if (!customSearchIndex) return 'searchIndex=auto'
+  const absolute = path.resolve(customSearchIndex)
+  try {
+    const stat = fs.statSync(absolute)
+    return `searchIndex=${absolute}:${stat.size}:${Math.floor(stat.mtimeMs)}`
+  } catch {
+    return `searchIndex=${absolute}:missing`
+  }
+}
 // A snapshot is only valid for the build variant that produced it. Keep the
 // CLI-only switches that change output in the fingerprint; otherwise a
 // `--hljs` snapshot could be restored for a Shiki build, or a `--limit 2`
@@ -476,6 +487,7 @@ const snapshotExtra = [
   `treeshake=${!argv.includes('--no-treeshake')}`,
   `noFast=${argv.includes('--no-fast')}`,
   `noParallel=${argv.includes('--no-parallel')}`,
+  searchIndexTag(),
   `mode=${
     argv.includes('--no-shard')
       ? 'single'
