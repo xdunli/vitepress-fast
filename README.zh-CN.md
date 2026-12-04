@@ -286,7 +286,7 @@ vitepress-fast cache clean --html-only    # 只清 html/，其他文件不动
 vitepress-fast cache clean                # 清空整个 vitepress-fast 缓存
 ```
 
-三个命令都支持 `--cache-dir <dir>`；目录还不存在时 `cache info` 也会正常退出（退出码 0）。`cache clean` 发现目录里有非缓存文件会拒绝删除，除非显式加 `--force`，避免手误写错缓存路径删掉项目目录；`--html-only` 只动 `html/`，缓存根目录里的其他文件不会阻止清理，但 `html/` 内部的未知条目同样会被拒绝，除非显式加 `--force`。`cache prune` 在删除 HTML 代次前也会做同样的保护检查，因此要指向真正的缓存目录（或明确加 `--force`）；它按文件修改时间保留最新的若干代，转换、Shiki 和搜索索引缓存不受影响。`--html-keep 0` 会清掉全部 HTML 代次，`--dry-run` 只预览、不写盘。
+三个命令都支持 `--cache-dir <dir>`；目录还不存在时 `cache info` 也会正常退出（退出码 0）。`cache clean` 发现目录里有非缓存文件会拒绝删除，除非显式加 `--force`，避免手误写错缓存路径删掉项目目录；如果缓存根或 `html/` 本身是符号链接，也会直接拒绝，不会跟随到缓存目录之外。`--html-only` 只动 `html/`，缓存根目录里的其他文件不会阻止清理，但 `html/` 内部的未知条目同样会被拒绝，除非显式加 `--force`。`cache prune` 在删除 HTML 代次前也会做同样的保护检查，因此要指向真正的缓存目录（或明确加 `--force`）；它按文件修改时间保留最新的若干代，转换、Shiki 和搜索索引缓存不受影响。`--html-keep 0` 会清掉全部 HTML 代次，`--dry-run` 只预览、不写盘。
 
 每次带 `--html-cache` 的构建都会打印 `hit`/`miss`/`saved` 计数，并行路径会汇总各渲染 worker；`--report <file>` 还会把它们写成 `htmlCacheStats: {hits, misses, saves, hitRate}`，CI 不用解析日志就能跟踪缓存命中效果；`htmlCacheActive` 用来区分“请求了缓存”和“补丁实际生效”。
 
