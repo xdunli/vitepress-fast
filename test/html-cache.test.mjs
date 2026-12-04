@@ -195,6 +195,20 @@ test('a truncated cache entry is discarded instead of served', () => {
   assert.equal(fs.existsSync(path.join(cacheRoot, file)), false)
 })
 
+test('an empty page hash map does not wipe a cached map', () => {
+  const { root, outDir, config } = fixture()
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), 'f'.repeat(64))
+  fs.writeFileSync(
+    path.join(outDir, 'page.html'),
+    '<html><head><script>window.__VP_HASH_MAP__=JSON.parse("{\\"old.md\\":\\"aaaa\\"}")</script></head><body></body></html>'
+  )
+  cache.save('page.md', config)
+  fs.rmSync(path.join(outDir, 'page.html'))
+  assert.equal(cache.apply('page.md', config, { pageToHashMap: {} }), true)
+  const html = fs.readFileSync(path.join(outDir, 'page.html'), 'utf8')
+  assert.match(html, /old\.md/)
+})
+
 test('a Map usedIcons collector also receives restored icons', () => {
   const { root, outDir, config } = fixture()
   const cache = makeHtmlCache(config, path.join(root, 'cache'), 'c'.repeat(64))
