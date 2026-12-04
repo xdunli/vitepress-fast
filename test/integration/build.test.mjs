@@ -75,8 +75,8 @@ test('the single-process path renders from its HTML cache on a second run', { ti
   const cache = path.join(tmp, 'cache')
   const out1 = path.join(tmp, 'dist1')
   const out2 = path.join(tmp, 'dist2')
-  fs.mkdirSync(path.join(cache, 'html', 'stale-generation'), { recursive: true })
-  fs.writeFileSync(path.join(cache, 'html', 'stale-generation', 'old.html'), 'old')
+  fs.mkdirSync(path.join(cache, 'html', 'deadbeefdeadbeef'), { recursive: true })
+  fs.writeFileSync(path.join(cache, 'html', 'deadbeefdeadbeef', 'old.html'), 'old')
   const base = [
     '--root', fixture,
     '--no-shard',
