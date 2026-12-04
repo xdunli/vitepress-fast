@@ -53,10 +53,14 @@ const allPages = cfg.pages.slice()
 const selected = limit > 0 ? allPages.slice(0, limit) : allPages
 cfg.pages = selected.filter((_, i) => i % total === shard)
 
-const htmlCache =
-  htmlCacheDir && htmlFp && !usesRolldown()
-    ? makeHtmlCache(cfg, htmlCacheDir, htmlFp)
-    : null
+let htmlCache = null
+if (htmlCacheDir && htmlFp && !usesRolldown()) {
+  try {
+    htmlCache = makeHtmlCache(cfg, htmlCacheDir, htmlFp)
+  } catch {
+    htmlCache = null
+  }
+}
 
 const { render } = await import(pathToFileURL(path.join(tempDir, 'app.js')).href)
 const usedIcons = new Set()

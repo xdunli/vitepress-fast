@@ -99,8 +99,12 @@ await build(root, {
       capturedSearch = cfg.__vpFastSearchCapture
     }
     if (htmlCacheDir && htmlFp) {
-      htmlCache = makeHtmlCache(cfg, htmlCacheDir, htmlFp)
-      cfg.__vpFastHtmlCache = htmlCache
+      try {
+        htmlCache = makeHtmlCache(cfg, htmlCacheDir, htmlFp)
+        cfg.__vpFastHtmlCache = htmlCache
+      } catch {
+        htmlCache = null
+      }
     }
     if (searchIndexFile) {
       if (waitSearchIndex) cfg.__vpFastSearchIndexFile = searchIndexFile

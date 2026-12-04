@@ -752,8 +752,13 @@ try {
       highlight,
       treeshake
     })
-    htmlCache = makeHtmlCache(cfg, path.join(cacheDir, 'html'), htmlFp, { buildTime })
-    log(`html cache: on (fp=${htmlFp.slice(0, 12)})`)
+    try {
+      htmlCache = makeHtmlCache(cfg, path.join(cacheDir, 'html'), htmlFp, { buildTime })
+      log(`html cache: on (fp=${htmlFp.slice(0, 12)})`)
+    } catch (err) {
+      log('html cache: unavailable (cache directory is not writable):', err?.message || err)
+      htmlCache = null
+    }
   }
 
   // VitePress' build() runs the client and server bundles sequentially. Patch
@@ -762,16 +767,16 @@ try {
   if (!argv.includes('--no-parallel') && !usesRolldown()) {
     try {
       const { createParallelBuild } = await import('./lib/parallel-build.mjs')
-      build = (await createParallelBuild(htmlCacheEnabled ? { htmlCache: true } : {})).build
+      build = (await createParallelBuild(htmlCache ? { htmlCache: true } : {})).build
       parallel = true
     } catch (err) {
       log('parallel client/server patch unavailable:', err?.message || err)
-      if (htmlCacheEnabled) {
+      if (htmlCache) {
         log('html cache: unavailable because the build patch did not apply')
         htmlCache = null
       }
     }
-  } else if (htmlCacheEnabled) {
+  } else if (htmlCache) {
     try {
       const { createHtmlCacheBuild } = await import('./lib/html-cache-build.mjs')
       build = (await createHtmlCacheBuild()).build
