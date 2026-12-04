@@ -18,3 +18,14 @@ test('writeBuildReport creates parent directories and adds finishedAt', () => {
 test('writeBuildReport is a no-op without a path', () => {
   assert.equal(writeBuildReport('', { ok: true }), false)
 })
+
+test('a failed report write leaves no temporary file behind', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-report-fail-'))
+  const target = path.join(dir, 'report.json')
+  fs.mkdirSync(target)
+  assert.equal(writeBuildReport(target, { ok: true }), false)
+  assert.deepEqual(
+    fs.readdirSync(dir).filter((name) => name.endsWith('.tmp')),
+    []
+  )
+})
