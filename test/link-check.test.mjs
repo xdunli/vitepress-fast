@@ -122,3 +122,11 @@ test('HTML entities can encode the query, fragment and scheme separators', () =>
   assert.equal(result.anchorsChecked, 1)
   assert.deepEqual(result.broken, [])
 })
+
+test('unquoted href attributes are checked too', () => {
+  const root = site('<a href=/guide/one.html>one</a><a href=/guide/missing.html>bad</a>')
+  const result = checkLinks(root)
+  assert.ok(result.checked >= 2)
+  assert.equal(result.broken.length, 1)
+  assert.equal(result.broken[0].href, '/guide/missing.html')
+})
