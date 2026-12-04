@@ -326,7 +326,7 @@ CI 里可以把 `node_modules/.cache/vitepress-fast/transform-cache.json.gz` 作
 5. `shard-merge.mjs` 把各分片目录硬链接进 `dist/`，合并 `hashmap.json`，重写 metadata chunk，并重写每页内联的 `window.__VP_HASH_MAP__`，旧版分片路径下客户端也能跳到所有页面。
 6. 计时结束后，分片目录由独立进程清理，不会算进构建耗时。
 
-分片模式下 VitePress 自带的 dead-link 检查会被关闭（worker 只认识自己的页面），构建完成后用 `--check-links` 校验正文内链：只扫每页 `<main>`，支持 `base`、`cleanUrls`、锚点和相对链接，发现死链以非零码退出。再加 `--check-anchors` 会把 `#fragment` 锚点也解析到生成的 HTML 上，报告里分别统计死链和坏锚点。加 `--check-assets` 会额外校验整份文档（含 head）里的本地 `<img src>`、`<img srcset>`、`<script src>`、媒体 `src` 以及资源型 `<link href>`（stylesheet、icon、preload、manifest）；外链、`data:` 等协议会跳过。`verify-shard.mjs` 也会跑同一套检查并支持 `--check-anchors`（`--no-links` 可关闭）。
+分片模式下 VitePress 自带的 dead-link 检查会被关闭（worker 只认识自己的页面），构建完成后用 `--check-links` 校验正文内链：只扫每页 `<main>`，支持 `base`、`cleanUrls`、锚点和相对链接，发现死链以非零码退出。再加 `--check-anchors` 会把 `#fragment` 锚点也解析到生成的 HTML 上，报告里分别统计死链和坏锚点。加 `--check-assets` 会额外校验整份文档（含 head）里的本地 `<img src>`、`<img srcset>`、`<script src>`、媒体 `src` 以及资源型 `<link href>`（stylesheet、icon、preload、manifest）；外链、`data:` 等协议会跳过。`verify-shard.mjs` 也会跑同一套检查并支持 `--check-anchors`、`--check-assets`（`--no-links` 可关闭）。
 
 public 文件只在父进程里链接一次（在 worker 渲染的同时），分片本身不再复制或链接 `public/`。
 

@@ -27,6 +27,7 @@ const base = arg('base', '').replace(/^\/+|\/+$/g, '')
 const baselineExplicit = argv.includes('--baseline')
 const baselineArg = arg('baseline', path.join(here, 'snapshot', 'dist'))
 const baseline = fs.existsSync(baselineArg) ? path.resolve(baselineArg) : null
+const checkAssets = argv.includes('--check-assets')
 const errors = []
 let linkStats = null
 // An explicitly requested baseline must exist; otherwise every comparison is
@@ -152,7 +153,7 @@ for (const rel of html) {
     if (base && ref.startsWith(`${base}/`)) ref = ref.slice(base.length + 1)
     if (!fileSet.has(ref)) {
       missingRefs++
-      if (missingRefs <= 5) errors.push(`missing asset: ${rel} -> ${ref}`)
+      if (!checkAssets && missingRefs <= 5) errors.push(`missing asset: ${rel} -> ${ref}`)
     }
   }
 }
@@ -163,13 +164,14 @@ if (!argv.includes('--no-links')) {
   const links = checkLinks(out, {
     base: arg('base', '/'),
     cleanUrls: argv.includes('--clean-urls'),
-    checkAnchors: argv.includes('--check-anchors')
+    checkAnchors: argv.includes('--check-anchors'),
+    checkAssets: argv.includes('--check-assets')
   })
   for (const broken of links.broken.slice(0, 5)) {
     errors.push(
-      `broken ${broken.fragment ? 'anchor' : 'link'}: ${broken.page} -> ${
-        broken.fragment ? `#${broken.fragment}` : broken.href
-      }`
+      `broken ${broken.kind === 'asset' ? 'asset' : broken.fragment ? 'anchor' : 'link'}: ${
+        broken.page
+      } -> ${broken.kind === 'asset' ? broken.href : broken.fragment ? `#${broken.fragment}` : broken.href}`
     )
   }
   if (links.broken.length > 5) {
@@ -179,7 +181,9 @@ if (!argv.includes('--no-links')) {
     checked: links.checked,
     broken: links.broken.length,
     anchorsChecked: links.anchorsChecked,
-    anchorsBroken: links.anchorsBroken
+    anchorsBroken: links.anchorsBroken,
+    assetsChecked: links.assetsChecked,
+    assetsBroken: links.assetsBroken
   }
 }
 
