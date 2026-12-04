@@ -537,7 +537,8 @@ function stopRenderWorkers() {
   log(`render: ${((Date.now() - tr) / 1000).toFixed(2)}s`)
   if (htmlStatsFile && htmlFp) {
     try {
-      writeHtmlStats(htmlStatsFile, collectHtmlStats(workRoot))
+      const stats = collectHtmlStats(workRoot)
+      if (stats.workers > 0) writeHtmlStats(htmlStatsFile, stats)
     } catch {}
   }
 

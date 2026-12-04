@@ -670,7 +670,7 @@ try {
   if (htmlStatsFile && htmlFp) {
     try {
       const stats = collectHtmlStats(workRoot)
-      writeHtmlStats(htmlStatsFile, stats)
+      if (stats.workers > 0) writeHtmlStats(htmlStatsFile, stats)
     } catch {}
   }
   log('all shards done')
