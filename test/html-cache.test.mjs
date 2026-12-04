@@ -74,6 +74,7 @@ test('cache hit rewrites build-specific URLs and restores social icons', () => {
 test('cache hit rewrites URLs under a custom assetsDir', () => {
   const { root, srcDir, outDir, config } = fixture()
   config.assetsDir = 'static'
+  config.site.base = '/docs'
   const cache = makeHtmlCache(config, path.join(root, 'cache'), '8'.repeat(64))
   fs.writeFileSync(
     path.join(outDir, 'page.html'),
