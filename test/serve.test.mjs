@@ -17,7 +17,7 @@ async function withServer(fn, options = {}) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   try {
-    await fn(base)
+    await fn(base, root)
   } finally {
     await new Promise((resolve) => server.close(resolve))
   }
@@ -51,6 +51,17 @@ test('returns 304 for a matching ETag', async () => {
     assert.equal(second.status, 304)
     assert.equal(await second.text(), '')
     assert.equal(second.headers.get('etag'), etag)
+  })
+})
+
+test('returns 304 for If-Modified-Since', async () => {
+  await withServer(async (base, root) => {
+    const modified = fs.statSync(path.join(root, 'index.html')).mtime
+    const res = await fetch(`${base}/`, {
+      headers: { 'if-modified-since': new Date(modified).toUTCString() }
+    })
+    assert.equal(res.status, 304)
+    assert.equal(await res.text(), '')
   })
 })
 

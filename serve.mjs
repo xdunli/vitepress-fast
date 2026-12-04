@@ -69,6 +69,12 @@ export function createServer(root, options = {}) {
           res.writeHead(304, { etag, 'cache-control': 'no-store' }).end()
           return
         }
+      } else {
+        const since = Date.parse(req.headers['if-modified-since'] || '')
+        if (Number.isFinite(since) && Math.floor(stat.mtimeMs / 1000) <= Math.floor(since / 1000)) {
+          res.writeHead(304, { etag, 'cache-control': 'no-store' }).end()
+          return
+        }
       }
     }
     let start = 0
