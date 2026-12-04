@@ -4,6 +4,42 @@ All notable changes to this project will be documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.6.0] - 2026-12-04
+
+### Changes
+
+- fix: remove temporary HTML cache files after a failed save
+- refactor: keep all cache-clean guards in one place
+- fix: skip anchor validation for non-HTML targets
+- test: cover a base without a trailing slash
+- fix: honor the fast option as a master switch
+- fix: keep shard workers fast unless --no-fast is requested
+- fix: stamp a restored snapshot with the current build time
+- docs: document the programmatic fast switch
+- fix: resolve a bare base URL and duplicate slashes in links
+- fix: encode pathname characters in serve redirects
+- fix: cap worker counts from the environment
+- fix: decode HTML entities before splitting link separators
+- fix: remove temporary stats files after a failed write
+- fix: replace stale public entries instead of failing the build
+- fix: replace stale public files that block a directory
+- fix: keep snapshot pages when a build-time rewrite fails
+- fix: normalize a serve base without a leading slash
+- fix: make parallel build work directories unique per process
+- fix: reject invalid HTML cache fingerprints
+- fix: run link checks on snapshot hits and saves
+- fix: normalize a current HTML fingerprint with a trailing slash
+- test: cover link checks on a snapshot hit
+- fix: key snapshots by the CLI build variant
+- fix: report the limited page count for smoke builds
+- test: assert the limited page count on a snapshot hit
+- fix: refuse to overwrite a non-snapshot directory
+- fix: write build reports atomically
+- fix: warn when the build report cannot be written
+- fix: distinguish single-process snapshots from shared ones
+- fix: include a custom search index in the snapshot key
+- docs: document snapshot variants and latest safety fixes
+
 ## [0.5.0] - 2026-12-04
 
 ### Changes

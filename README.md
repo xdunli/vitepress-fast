@@ -209,6 +209,13 @@ vitepress-fast [options]
 | `--snapshot-dir <dir>` | `<package>/snapshot` | Snapshot location |
 | `--force` | off | Ignore an existing snapshot |
 
+Snapshots are keyed by the build variant: `--limit`, the highlighter,
+tree-shaking, `--no-fast`, `--no-parallel`, single/shared/sharded/externalized
+mode, and a custom `--search-index` all invalidate a snapshot produced by a
+different variant. A snapshot directory must be empty or contain a valid
+snapshot; otherwise `--save-snapshot` refuses to replace it. Snapshot hits still
+run `--check-links` / `--check-anchors` when requested.
+
 Environment variables:
 
 | Variable | Effect |

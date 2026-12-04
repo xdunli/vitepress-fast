@@ -207,6 +207,12 @@ vitepress-fast [选项]
 | `--snapshot-dir <dir>` | `<package>/snapshot` | 快照位置 |
 | `--force` | 关 | 忽略已有快照，强制重建 |
 
+快照按构建变体区分：`--limit`、高亮模式、tree-shaking、`--no-fast`、
+`--no-parallel`、单进程/共享/分片/externalize 模式以及自定义
+`--search-index` 都会让不同变体的快照失效。快照目录必须是空目录或有效的
+vitepress-fast 快照，否则 `--save-snapshot` 会拒绝覆盖。命中快照时如果传了
+`--check-links` / `--check-anchors`，仍会执行对应检查。
+
 环境变量：
 
 | 变量 | 作用 |
