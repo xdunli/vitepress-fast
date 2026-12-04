@@ -78,6 +78,7 @@ export function createServer(root, options = {}) {
       'content-length': String(size),
       'accept-ranges': 'bytes',
       'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
       etag,
       'last-modified': lastModified
     }
@@ -89,13 +90,23 @@ export function createServer(root, options = {}) {
           .map((tag) => tag.trim().replace(/^W\//, ''))
           .some((tag) => tag === '*' || tag === etag.replace(/^W\//, ''))
         if (matches) {
-          res.writeHead(304, { etag, 'cache-control': 'no-store', 'last-modified': lastModified }).end()
+          res.writeHead(304, {
+            etag,
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            'last-modified': lastModified
+          }).end()
           return
         }
       } else {
         const since = Date.parse(req.headers['if-modified-since'] || '')
         if (Number.isFinite(since) && Math.floor(stat.mtimeMs / 1000) <= Math.floor(since / 1000)) {
-          res.writeHead(304, { etag, 'cache-control': 'no-store', 'last-modified': lastModified }).end()
+          res.writeHead(304, {
+            etag,
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            'last-modified': lastModified
+          }).end()
           return
         }
       }

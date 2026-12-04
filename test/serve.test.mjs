@@ -27,6 +27,7 @@ test('serves a page and its directory index', async () => {
   await withServer(async (base) => {
     const home = await fetch(`${base}/`)
     assert.equal(home.status, 200)
+    assert.equal(home.headers.get('x-content-type-options'), 'nosniff')
     assert.equal(await home.text(), 'hello world')
     const guide = await fetch(`${base}/guide/`)
     assert.equal(await guide.text(), 'guide index')
