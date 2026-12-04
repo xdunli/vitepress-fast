@@ -41,3 +41,17 @@ test('the entry cap keeps the newest entries', () => {
   const loaded = loadTransformCache(file, 'fp')
   assert.deepEqual([...loaded.entries.keys()], ['middle', 'new'])
 })
+
+test('a failed save removes its temporary file', () => {
+  const file = tempFile()
+  // Renaming a file over a non-empty directory fails after the temp file is
+  // written, which is the path that used to leave *.tmp entries behind.
+  fs.mkdirSync(file, { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  try {
+    assert.equal(saveTransformCache(file, 'fp', new Map([['a', { md: 'a' }]])), null)
+    assert.equal(fs.existsSync(tmp), false)
+  } finally {
+    fs.rmSync(file, { recursive: true, force: true })
+  }
+})
