@@ -716,7 +716,7 @@ try {
     if (built) await applyIndex(JSON.parse(fs.readFileSync(built, 'utf8')), 'child process')
     else await buildIndexFromCapture()
   }
-  if (cacheMaxHtmlGenerations > 0 && htmlFp) {
+  if (cacheMaxHtmlGenerations > 0 && htmlFp && (!htmlStatsFile || fs.existsSync(htmlStatsFile))) {
     try {
       const pruned = pruneHtmlGenerations(cacheDir, {
         keep: cacheMaxHtmlGenerations,

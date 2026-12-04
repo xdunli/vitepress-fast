@@ -571,7 +571,7 @@ function stopRenderWorkers() {
   }
   await cfg.buildEnd?.(cfg)
 
-  if (cacheMaxHtmlGenerations > 0 && htmlFp) {
+  if (cacheMaxHtmlGenerations > 0 && htmlFp && (!htmlStatsFile || fs.existsSync(htmlStatsFile))) {
     try {
       const pruned = pruneHtmlGenerations(buildCacheDir, {
         keep: cacheMaxHtmlGenerations,

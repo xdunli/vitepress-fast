@@ -848,7 +848,7 @@ try {
     )
   }
 
-  if (cacheMaxHtmlGenerations > 0 && htmlFp) {
+  if (cacheMaxHtmlGenerations > 0 && htmlFp && lastHtmlCacheActive) {
     try {
       const pruned = pruneHtmlGenerations(cacheDir, {
         keep: cacheMaxHtmlGenerations,
