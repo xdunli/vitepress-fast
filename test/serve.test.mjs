@@ -42,6 +42,21 @@ test('refuses a serve root that is not a directory', () => {
   assert.throws(() => createServer(path.join(root, 'missing')), /not a directory/)
 })
 
+test('does not serve files through a symlinked directory outside root', async (t) => {
+  await withServer(async (base, root) => {
+    const external = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-serve-external-'))
+    fs.writeFileSync(path.join(external, 'secret.txt'), 'secret')
+    try {
+      fs.symlinkSync(external, path.join(root, 'link'), 'junction')
+    } catch {
+      t.skip('directory symlinks are unavailable')
+      return
+    }
+    const res = await fetch(`${base}/link/secret.txt`)
+    assert.equal(res.status, 404)
+  })
+})
+
 test('HEAD returns the length without a body', async () => {
   await withServer(async (base) => {
     const res = await fetch(`${base}/`, { method: 'HEAD' })

@@ -59,6 +59,12 @@ export function createServer(root, options = {}) {
   if (!fs.existsSync(base) || !fs.statSync(base).isDirectory()) {
     throw new Error(`serve root is not a directory: ${base}`)
   }
+  // Resolve the root once so every served file can be checked after symlinks.
+  // A lexical check alone lets `dist/link -> /etc` expose the whole disk.
+  let realBase = base
+  try {
+    realBase = fs.realpathSync(base)
+  } catch {}
   const rawBase = String(options.base || '/').replace(/^\/+|\/+$/g, '')
   const prefix = rawBase ? `/${rawBase}` : ''
 
@@ -66,6 +72,11 @@ export function createServer(root, options = {}) {
     let stat
     try {
       stat = fs.statSync(file)
+      const realFile = fs.realpathSync(file)
+      if (!isInside(realBase, realFile)) {
+        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found')
+        return
+      }
     } catch {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end('not found')
       return
