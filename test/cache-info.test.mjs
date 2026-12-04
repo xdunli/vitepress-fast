@@ -176,10 +176,18 @@ test('cache entry detection accepts known files and rejects arbitrary temp files
   assert.equal(isKnownCacheEntry('html'), true)
   assert.equal(isKnownCacheEntry('transform-cache.json.gz'), true)
   assert.equal(isKnownCacheEntry('transform-cache.json.gz.123.tmp'), true)
+  assert.equal(isKnownCacheEntry('transform-cache.json.gz.dirty'), true)
   assert.equal(isKnownCacheEntry('search-index.v2.meta.json.42.tmp'), true)
   assert.equal(isKnownCacheEntry('page-costs.json'), true)
   assert.equal(isKnownCacheEntry('notes.tmp'), false)
   assert.equal(isKnownCacheEntry('keep.txt'), false)
+})
+
+test('cleanCache accepts the dirty marker written by shard workers', () => {
+  const root = fixture()
+  fs.writeFileSync(path.join(root, 'transform-cache.json.gz.dirty'), '1')
+  assert.equal(cleanCache(root).removed, true)
+  assert.equal(fs.existsSync(root), false)
 })
 
 test('cleanCache refuses a path that is a file', () => {
