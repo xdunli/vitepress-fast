@@ -589,6 +589,17 @@ async function snapshotContext() {
   return { cfg, fingerprint }
 }
 
+// A snapshot hit or a save-from-existing-dist exits without running the
+// normal build path. Honour --check-links / --check-anchors here too,
+// otherwise those flags would silently pass on cached output.
+async function finishSnapshot(mode) {
+  const requested = argv.includes('--check-links') || argv.includes('--check-anchors')
+  const linksOk = !requested || (await checkOutputLinks())
+  await writeReport(linksOk, mode)
+  log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
+  process.exit(linksOk ? 0 : 1)
+}
+
 // ── Sharded path (default) ──────────────────────────────────────────────
 if (!argv.includes('--no-shard')) {
   let ctx = null
@@ -601,9 +612,7 @@ if (!argv.includes('--no-shard')) {
         : new Date().toLocaleString('zh-CN')
       await restoreSnapshot(snapshotDir, ctx.cfg.outDir, bt)
       log(`snapshot HIT, restored ${ctx.cfg.outDir}`)
-      await writeReport(true, 'snapshot')
-      log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
-      process.exit(0)
+      await finishSnapshot('snapshot')
     }
   }
 
@@ -617,9 +626,7 @@ if (!argv.includes('--no-shard')) {
       : new Date().toLocaleString('zh-CN')
     saveSnapshot(snapshotDir, snapshotOut, ctx.fingerprint, bt)
     log('snapshot saved from existing dist:', snapshotDir)
-    await writeReport(true, 'snapshot-save')
-    log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
-    process.exit(0)
+    await finishSnapshot('snapshot-save')
   }
 
   // Bundle once and render pages from it by default. Per-shard bundling emits
@@ -804,18 +811,14 @@ try {
     if (!fs.existsSync(outDir)) throw new Error(`no dist to snapshot: ${outDir}`)
     saveSnapshot(snapshotDir, outDir, fingerprint, buildTime)
     log('snapshot saved from existing dist:', snapshotDir)
-    await writeReport(true, 'snapshot-save')
-    log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
-    process.exit(0)
+    await finishSnapshot('snapshot-save')
   }
 
   if (snapshotMode && !force && isSnapshotValid(snapshotDir, fingerprint)) {
     await restoreSnapshot(snapshotDir, outDir, buildTime)
     const meta = readSnapshotMeta(snapshotDir)
     log(`snapshot HIT (${meta?.createdAt || 'unknown'}), restored ${outDir}`)
-    await writeReport(true, 'snapshot')
-    log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
-    process.exit(0)
+    await finishSnapshot('snapshot')
   }
 
   log(snapshotMode ? 'snapshot MISS; running full build' : 'no snapshot; running full build')
