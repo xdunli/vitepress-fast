@@ -575,7 +575,7 @@ async function writeReport(ok, mode) {
     treeshake: !argv.includes('--no-treeshake'),
     workers,
     workersSource: workerPlan.source,
-    pages: cfg?.pages.length || 0,
+    pages: cfg ? (limit > 0 ? Math.min(limit, cfg.pages.length) : cfg.pages.length) : 0,
     outDir: outDirOverride ? path.resolve(outDirOverride) : cfg?.outDir || '',
     highlight: noHighlight ? 'none' : argv.includes('--hljs') ? 'hljs' : 'shiki',
     totalSeconds: Number(((Date.now() - t0) / 1000).toFixed(2)),
