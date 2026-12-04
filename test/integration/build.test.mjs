@@ -146,6 +146,7 @@ test('a snapshot hit still honors --check-links', { timeout: 300000 }, async () 
   const saved = await run([
     '--root', fixture,
     '--no-shard',
+    '--limit', '2',
     '--snapshot-dir', snapshot,
     '--save-snapshot',
     '--out-dir', out1

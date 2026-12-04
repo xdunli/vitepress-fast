@@ -465,6 +465,25 @@ const buildConcurrency = requireInt('concurrency', arg('concurrency', '0'), 0, 6
 const noHighlight = argv.includes('--no-highlight')
 const snapshotDir = path.resolve(arg('snapshot-dir', path.join(here, 'snapshot')))
 const pluginTag = makePluginTag()
+// A snapshot is only valid for the build variant that produced it. Keep the
+// CLI-only switches that change output in the fingerprint; otherwise a
+// `--hljs` snapshot could be restored for a Shiki build, or a `--limit 2`
+// smoke-test snapshot could replace a full site.
+const snapshotExtra = [
+  pluginTag,
+  `limit=${limit}`,
+  `highlight=${noHighlight ? 'none' : argv.includes('--hljs') ? 'hljs' : 'shiki'}`,
+  `treeshake=${!argv.includes('--no-treeshake')}`,
+  `noFast=${argv.includes('--no-fast')}`,
+  `noParallel=${argv.includes('--no-parallel')}`,
+  `mode=${
+    argv.includes('--externalize')
+      ? 'externalize'
+      : argv.includes('--shard') && !argv.includes('--shared')
+        ? 'shard'
+        : 'shared'
+  }`
+]
 const configDirOf = (cfg) => (cfg.configPath ? path.dirname(cfg.configPath) : '')
 
 const t0 = Date.now()
@@ -585,7 +604,7 @@ function runChild(args) {
 
 async function snapshotContext() {
   const cfg = await resolveConfig(root, 'build', 'production')
-  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg), cfg.configDeps)
+  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, snapshotExtra, configDirOf(cfg), cfg.configDeps)
   return { cfg, fingerprint }
 }
 
@@ -720,7 +739,7 @@ if (!argv.includes('--no-shard')) {
   if (!linksOk) process.exit(1)
 
   if (snapshotMode && !outDirOverride) {
-    const after = await computeSnapshotFingerprint(repoRoot, ctx.cfg.srcDir, [pluginTag], configDirOf(ctx.cfg), ctx.cfg.configDeps)
+    const after = await computeSnapshotFingerprint(repoRoot, ctx.cfg.srcDir, snapshotExtra, configDirOf(ctx.cfg), ctx.cfg.configDeps)
     if (after === ctx.fingerprint) {
       saveSnapshot(snapshotDir, ctx.cfg.outDir, after, fs.existsSync(path.join(repoRoot, '.buildtime'))
         ? fs.readFileSync(path.join(repoRoot, '.buildtime'), 'utf8').trim()
@@ -750,7 +769,7 @@ try {
   const buildTime = fs.existsSync(buildTimeFile)
     ? fs.readFileSync(buildTimeFile, 'utf8').trim()
     : new Date().toLocaleString('zh-CN')
-  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg), cfg.configDeps)
+  const fingerprint = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, snapshotExtra, configDirOf(cfg), cfg.configDeps)
 
   const highlight = noHighlight ? 'none' : argv.includes('--hljs') ? 'hljs' : 'shiki'
   const treeshake = !argv.includes('--no-treeshake')
@@ -877,7 +896,7 @@ try {
   if (!linksOk) process.exitCode = 1
 
   if (snapshotMode) {
-    const after = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, [pluginTag], configDirOf(cfg), cfg.configDeps)
+    const after = await computeSnapshotFingerprint(repoRoot, cfg.srcDir, snapshotExtra, configDirOf(cfg), cfg.configDeps)
     if (after === fingerprint) {
       saveSnapshot(snapshotDir, outDir, after, buildTime)
       log('snapshot saved:', snapshotDir)
@@ -891,3 +910,4 @@ try {
   console.error(err?.stack || err)
   process.exitCode = 1
 }
+
