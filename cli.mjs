@@ -772,16 +772,20 @@ try {
   })
 
   if (cacheMaxHtmlGenerations > 0 && htmlFp) {
-    const pruned = pruneHtmlGenerations(cacheDir, {
-      keep: cacheMaxHtmlGenerations,
-      currentFp: htmlFp
-    })
-    if (pruned.removed > 0) {
-      log(
-        `html cache: pruned ${pruned.removed} old generation${
-          pruned.removed === 1 ? '' : 's'
-        } (${formatBytes(pruned.bytes)})`
-      )
+    try {
+      const pruned = pruneHtmlGenerations(cacheDir, {
+        keep: cacheMaxHtmlGenerations,
+        currentFp: htmlFp
+      })
+      if (pruned.removed > 0) {
+        log(
+          `html cache: pruned ${pruned.removed} old generation${
+            pruned.removed === 1 ? '' : 's'
+          } (${formatBytes(pruned.bytes)})`
+        )
+      }
+    } catch (err) {
+      log('html cache: prune failed (build result is still valid):', err?.message || err)
     }
   }
 

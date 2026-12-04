@@ -563,16 +563,20 @@ function stopRenderWorkers() {
   await cfg.buildEnd?.(cfg)
 
   if (cacheMaxHtmlGenerations > 0 && htmlFp) {
-    const pruned = pruneHtmlGenerations(buildCacheDir, {
-      keep: cacheMaxHtmlGenerations,
-      currentFp: htmlFp
-    })
-    if (pruned.removed > 0) {
-      log(
-        `html cache: pruned ${pruned.removed} old generation${
-          pruned.removed === 1 ? '' : 's'
-        } (${(pruned.bytes / 1024).toFixed(1)} KB)`
-      )
+    try {
+      const pruned = pruneHtmlGenerations(buildCacheDir, {
+        keep: cacheMaxHtmlGenerations,
+        currentFp: htmlFp
+      })
+      if (pruned.removed > 0) {
+        log(
+          `html cache: pruned ${pruned.removed} old generation${
+            pruned.removed === 1 ? '' : 's'
+          } (${(pruned.bytes / 1024).toFixed(1)} KB)`
+        )
+      }
+    } catch (err) {
+      log('html cache: prune failed (build result is still valid):', err?.message || err)
     }
   }
 
