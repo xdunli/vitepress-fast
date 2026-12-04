@@ -10,6 +10,11 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 
+function isInside(root, target) {
+  const rel = path.relative(root, target)
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -158,7 +163,7 @@ export function createServer(root, options = {}) {
 
     const rel = urlPath.replace(/^\/+/, '')
     const candidate = path.resolve(base, rel)
-    if (candidate !== base && !candidate.startsWith(base + path.sep)) {
+    if (candidate !== base && !isInside(base, candidate)) {
       res.writeHead(403).end('forbidden')
       return
     }
