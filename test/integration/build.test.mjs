@@ -96,6 +96,7 @@ test('the single-process path renders from its HTML cache on a second run', { ti
   assert.ok(report.htmlCacheStats.hits >= 2, 'report should include HTML cache hits')
   assert.ok(report.htmlCacheStats.misses >= 0)
   assert.ok(report.htmlCacheStats.hitRate > 0, 'report should include a hit rate')
+  assert.equal(report.htmlCacheActive, true)
 
   const htmlFiles = []
   const walk = (dir, rel = '') => {

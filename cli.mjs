@@ -468,6 +468,7 @@ const log = (...p) => console.log(`[vitepress-fast +${((Date.now() - t0) / 1000)
 
 let lastLinkResult = null
 let lastHtmlStats = null
+let lastHtmlCacheActive = null
 // VitePress disables its dead-link check on the parallel paths, so run it on
 // the merged result instead. Only page content is checked; theme links such as
 // the language switcher are allowed to point outside the current locale.
@@ -530,6 +531,7 @@ async function writeReport(ok, mode) {
     cacheDir,
     cache,
     htmlCache: argv.includes('--html-cache') && !usesRolldown(),
+    htmlCacheActive: lastHtmlCacheActive ?? undefined,
     htmlCacheStats: lastHtmlStats
       ? {
           hits: lastHtmlStats.hits,
@@ -678,6 +680,7 @@ if (!argv.includes('--no-shard')) {
   const code = await runChild(args)
   if (htmlStatsFile) {
     lastHtmlStats = code === 0 ? readHtmlStats(htmlStatsFile) : null
+    lastHtmlCacheActive = !!lastHtmlStats
     try {
       fs.unlinkSync(htmlStatsFile)
     } catch {}
@@ -821,6 +824,7 @@ try {
     }
   })
 
+  lastHtmlCacheActive = !!htmlCache
   if (htmlCache) {
     lastHtmlStats = htmlCache.stats
     log(
