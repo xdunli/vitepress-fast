@@ -95,6 +95,21 @@ test('saveSnapshot refuses to write while another build holds the lock', async (
   assert.equal(fs.existsSync(`${snapshot}.lock`), true)
 })
 
+test('saveSnapshot reclaims a stale lock left by a crashed build', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-snapshot-stale-lock-'))
+  const dist = path.join(root, 'dist')
+  const snapshot = path.join(root, 'snapshot')
+  fs.mkdirSync(dist, { recursive: true })
+  fs.writeFileSync(path.join(dist, 'index.html'), '<html>stale</html>')
+  fs.writeFileSync(`${snapshot}.lock`, JSON.stringify({ pid: 999999, at: 0 }))
+  const old = new Date(Date.now() - 11 * 60 * 1000)
+  fs.utimesSync(`${snapshot}.lock`, old, old)
+
+  saveSnapshot(snapshot, dist, 'fp', 'now')
+  assert.equal(fs.existsSync(path.join(snapshot, 'meta.json')), true)
+  assert.equal(fs.existsSync(`${snapshot}.lock`), false)
+})
+
 test('restoreSnapshot refuses an output that would delete the snapshot', async () => {  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-restore-overlap-'))
   const dist = path.join(root, 'dist')
   const snapshot = path.join(root, 'snapshot')
