@@ -220,15 +220,23 @@ export async function linkPublicDir(src, dest) {
   for (const d of dirs) fs.mkdirSync(d, { recursive: true })
   await Promise.all(
     files.map(async ({ from, to }) => {
+      const replace = () => fs.promises.rm(to, { recursive: true, force: true })
       try {
         // Async rm keeps the 1290 removals off the main thread too; each
-        // target path is distinct, so the parallel tasks never race.
-        await fs.promises.rm(to, { force: true })
+        // target path is distinct, so the parallel tasks never race. The
+        // recursive flag matters when a previous build left a directory where
+        // the public tree now has a file (or a symlink points at a directory).
+        await replace()
         await fs.promises.link(from, to)
         linked++
       } catch {
-        await fs.promises.copyFile(from, to)
-        copied++
+        try {
+          await replace()
+          await fs.promises.cp(from, to, { recursive: true, force: true })
+          copied++
+        } catch (err) {
+          throw new Error(`failed to copy public entry ${from}: ${err.message}`)
+        }
       }
     })
   )

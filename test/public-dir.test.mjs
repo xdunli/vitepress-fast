@@ -26,3 +26,18 @@ test('a missing public directory is a no-op and does not create the destination'
   assert.deepEqual(result, { linked: 0, copied: 0 })
   assert.equal(fs.existsSync(path.join(root, 'dist')), false)
 })
+
+test('a stale destination directory is replaced by a public file', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-public-stale-'))
+  const src = path.join(root, 'public')
+  const dest = path.join(root, 'dist')
+  fs.mkdirSync(src, { recursive: true })
+  fs.mkdirSync(path.join(dest, 'robots.txt'), { recursive: true })
+  fs.writeFileSync(path.join(dest, 'robots.txt', 'stale.txt'), 'stale')
+  fs.writeFileSync(path.join(src, 'robots.txt'), 'fresh')
+
+  const result = await linkPublicDir(src, dest)
+
+  assert.equal(result.linked + result.copied, 1)
+  assert.equal(fs.readFileSync(path.join(dest, 'robots.txt'), 'utf8'), 'fresh')
+})
