@@ -83,6 +83,20 @@ test('cache misses when page source changes and for unknown pages', () => {
   assert.deepEqual(cache.stats, { hits: 1, misses: 2, saves: 1 })
 })
 
+test('saving a new revision evicts the older cache entry for the page', () => {
+  const { root, outDir, config } = fixture()
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), 'c'.repeat(64))
+  fs.writeFileSync(path.join(outDir, 'page.html'), '<html><body>v1</body></html>')
+  cache.save('page.md', config)
+  fs.writeFileSync(path.join(config.srcDir, 'page.md'), '# page v2')
+  fs.writeFileSync(path.join(outDir, 'page.html'), '<html><body>v2</body></html>')
+  cache.save('page.md', config)
+  const files = fs.readdirSync(path.join(root, 'cache', 'c'.repeat(16))).filter((f) => f.endsWith('.html'))
+  assert.equal(files.length, 1)
+  assert.equal(cache.apply('page.md', config, {}), true)
+  assert.match(fs.readFileSync(path.join(outDir, 'page.html'), 'utf8'), /v2/)
+})
+
 test('a truncated cache entry is discarded instead of served', () => {
   const { root, outDir, config } = fixture()
   const cacheRoot = path.join(root, 'cache', 'd'.repeat(16))
