@@ -47,6 +47,7 @@ test('returns 304 for a matching ETag', async () => {
     const first = await fetch(`${base}/`)
     const etag = first.headers.get('etag')
     assert.ok(etag)
+    assert.ok(first.headers.get('last-modified'))
     const second = await fetch(`${base}/`, { headers: { 'if-none-match': etag } })
     assert.equal(second.status, 304)
     assert.equal(await second.text(), '')
@@ -55,13 +56,16 @@ test('returns 304 for a matching ETag', async () => {
 })
 
 test('returns 304 for If-Modified-Since', async () => {
-  await withServer(async (base, root) => {
-    const modified = fs.statSync(path.join(root, 'index.html')).mtime
+  await withServer(async (base) => {
+    const first = await fetch(`${base}/`)
+    const lastModified = first.headers.get('last-modified')
+    assert.ok(lastModified)
     const res = await fetch(`${base}/`, {
-      headers: { 'if-modified-since': new Date(modified).toUTCString() }
+      headers: { 'if-modified-since': lastModified }
     })
     assert.equal(res.status, 304)
     assert.equal(await res.text(), '')
+    assert.equal(res.headers.get('last-modified'), lastModified)
   })
 })
 

@@ -51,12 +51,14 @@ export function createServer(root, options = {}) {
     }
     const size = stat.size
     const etag = `W/"${Math.floor(stat.mtimeMs).toString(16)}-${size.toString(16)}"`
+    const lastModified = stat.mtime.toUTCString()
     const headers = {
       'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
       'content-length': String(size),
       'accept-ranges': 'bytes',
       'cache-control': 'no-store',
-      etag
+      etag,
+      'last-modified': lastModified
     }
     if (status === 200) {
       const ifNoneMatch = req.headers['if-none-match']
@@ -66,13 +68,13 @@ export function createServer(root, options = {}) {
           .map((tag) => tag.trim().replace(/^W\//, ''))
           .some((tag) => tag === '*' || tag === etag.replace(/^W\//, ''))
         if (matches) {
-          res.writeHead(304, { etag, 'cache-control': 'no-store' }).end()
+          res.writeHead(304, { etag, 'cache-control': 'no-store', 'last-modified': lastModified }).end()
           return
         }
       } else {
         const since = Date.parse(req.headers['if-modified-since'] || '')
         if (Number.isFinite(since) && Math.floor(stat.mtimeMs / 1000) <= Math.floor(since / 1000)) {
-          res.writeHead(304, { etag, 'cache-control': 'no-store' }).end()
+          res.writeHead(304, { etag, 'cache-control': 'no-store', 'last-modified': lastModified }).end()
           return
         }
       }

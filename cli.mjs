@@ -200,6 +200,16 @@ function formatBytes(bytes) {
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`
 }
 
+function formatAge(ms) {
+  const seconds = Math.max(0, Math.round(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.round(minutes / 60)
+  if (hours < 48) return `${hours}h`
+  return `${Math.round(hours / 24)}d`
+}
+
 // `cache` is a maintenance command: no VitePress import, no build.
 if (cacheCommand) {
   const { inspectCache, cleanCache, isKnownCacheEntry, pruneHtmlGenerations } = await import(
@@ -303,7 +313,9 @@ if (cacheCommand) {
   )
   const generations = Object.entries(stats.htmlGenerationBytes || {}).sort((a, b) => b[1] - a[1])
   for (const [name, bytes] of generations.slice(0, 6)) {
-    console.log(`  html/${name} ${formatBytes(bytes)}`)
+    const updatedAt = stats.htmlGenerationStats?.[name]?.updatedAt
+    const age = updatedAt ? `, ${formatAge(Date.now() - updatedAt)} old` : ''
+    console.log(`  html/${name} ${formatBytes(bytes)}${age}`)
   }
   const groups = Object.entries(stats.groups).sort((a, b) => b[1].bytes - a[1].bytes)
   for (const [name, value] of groups.slice(0, 12)) {

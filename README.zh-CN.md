@@ -272,7 +272,7 @@ vitepress-fast                      # 平时跑，直接读缓存
 旧缓存代次默认不会自动删除；显式加 `--cache-max-html-generations <n>` 后，成功构建会保留当前代次加上最新的若干代，并且不会动转换、Shiki 和搜索索引缓存。`cache prune` 用同样的策略提供独立命令。也可以用内置命令查看和清理：
 
 ```bash
-vitepress-fast cache info                 # 文件数、字节数、HTML 代次及每代大小
+vitepress-fast cache info                 # 文件数、字节数、HTML 代次及每代大小/年龄
 vitepress-fast cache info --json          # 机器可读
 vitepress-fast cache prune --html-keep 3  # 保留最新的 3 代 HTML 缓存
 vitepress-fast cache prune --html-keep 0 --dry-run  # 只预览将要删除的内容
@@ -410,7 +410,7 @@ node node_modules/vitepress-fast/verify-shard.mjs \
 npx vitepress-fast serve --dir docs/.vitepress/dist --port 4173
 ```
 
-它支持无 body 的 `HEAD`、单段 `Range` 请求（视频/字体预览返回 `206`/`416` 和 `Content-Range`），对匹配 `If-None-Match` 或 `If-Modified-Since` 的请求返回弱 `ETag` 和 `304`；`/dir` 到 `/dir/` 的 301 跳转会保留 query 和配置的 base 前缀；`GET`/`HEAD` 以外的方法返回 `405` 和 `Allow: GET, HEAD`，也不会把 `/documents` 当成 `/docs` 前缀。
+它支持无 body 的 `HEAD`、单段 `Range` 请求（视频/字体预览返回 `206`/`416` 和 `Content-Range`），对匹配 `If-None-Match` 或 `If-Modified-Since` 的请求返回弱 `ETag`、`Last-Modified` 和 `304`；`/dir` 到 `/dir/` 的 301 跳转会保留 query 和配置的 base 前缀；`GET`/`HEAD` 以外的方法返回 `405` 和 `Allow: GET, HEAD`，也不会把 `/documents` 当成 `/docs` 前缀。
 
 想并排对比两种高亮，就分别构建到不同目录，再各起一个服务：
 

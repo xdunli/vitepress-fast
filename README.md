@@ -274,7 +274,7 @@ The cache is opt-in because it skips VitePress' SSR hooks. If your theme injects
 Old cache generations are not deleted automatically unless you opt in with `--cache-max-html-generations <n>`: after a successful build the plugin keeps the current generation plus the newest remaining ones, and never touches transform, Shiki or search-index caches. `cache prune` provides the same policy as a standalone command. Inspect and clean them with the built-in cache commands:
 
 ```bash
-vitepress-fast cache info                 # files, bytes, HTML generations and per-generation sizes
+vitepress-fast cache info                 # files, bytes, HTML generations, sizes and ages
 vitepress-fast cache info --json          # machine-readable
 vitepress-fast cache prune --html-keep 3  # keep the 3 newest HTML generations
 vitepress-fast cache prune --html-keep 0 --dry-run  # show what would be removed
@@ -412,7 +412,7 @@ The package includes a tiny dependency-free static server, so you can inspect a 
 npx vitepress-fast serve --dir docs/.vitepress/dist --port 4173
 ```
 
-It serves `HEAD` without a body, honours single-range `Range` requests (`206` / `416` with `Content-Range`) for video and font previews, returns a weak `ETag` and `304` for matching `If-None-Match` or `If-Modified-Since` requests, redirects `/dir` to `/dir/` while keeping the query string and the configured base prefix, rejects methods other than `GET` / `HEAD` with `405` and `Allow: GET, HEAD`, and never treats `/documents` as a prefixed `/docs` path.
+It serves `HEAD` without a body, honours single-range `Range` requests (`206` / `416` with `Content-Range`) for video and font previews, returns a weak `ETag`, `Last-Modified`, and `304` for matching `If-None-Match` or `If-Modified-Since` requests, redirects `/dir` to `/dir/` while keeping the query string and the configured base prefix, rejects methods other than `GET` / `HEAD` with `405` and `Allow: GET, HEAD`, and never treats `/documents` as a prefixed `/docs` path.
 
 To compare two highlighters side by side, build them into separate directories and serve both:
 
