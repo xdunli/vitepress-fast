@@ -97,6 +97,7 @@ Build
   --report <file>           write a JSON build report
   --check-links             fail when a page links to a missing page
   --check-anchors           also validate #fragment targets (implies links)
+  --check-assets            also validate local img/script/link asset targets
   --keep                    keep the temporary shard directories
   --no-merge                stop after the shards finish
   --snapshot                restore/save a local build snapshot
@@ -405,7 +406,7 @@ const BUILD_BOOLEAN = new Set([
   'shared', 'externalize', 'no-treeshake', 'no-parallel', 'no-fast', 'fast',
   'save-shiki-cache', 'cache-transforms', 'no-cache-transforms', 'html-cache',
   'keep', 'no-merge', 'profile', 'snapshot', 'no-snapshot', 'save-snapshot',
-  'force', 'check-links', 'check-anchors'
+  'force', 'check-links', 'check-anchors', 'check-assets'
 ])
 const BUILD_VALUE = new Set([
   'root', 'repo', 'workers', 'limit', 'out-dir', 'concurrency', 'search-index',
@@ -535,18 +536,23 @@ async function checkOutputLinks() {
   const result = checkLinks(dist, {
     base: cfg.site?.base || '/',
     cleanUrls: !!cfg.cleanUrls,
-    checkAnchors: argv.includes('--check-anchors')
+    checkAnchors: argv.includes('--check-anchors'),
+    checkAssets: argv.includes('--check-assets')
   })
   lastLinkResult = result
   log(
     `links: ${result.checked} checked, ${result.broken.length} broken` +
       (argv.includes('--check-anchors')
         ? `; anchors: ${result.anchorsChecked} checked, ${result.anchorsBroken} broken`
+        : '') +
+      (argv.includes('--check-assets')
+        ? `; assets: ${result.assetsChecked} checked, ${result.assetsBroken} broken`
         : '')
   )
   for (const item of result.broken.slice(0, 8)) {
     const detail = item.fragment ? `#${item.fragment}` : item.href
-    console.error(`[vitepress-fast] broken link: ${item.page} -> ${detail}`)
+    const label = item.kind === 'asset' ? 'broken asset' : 'broken link'
+    console.error(`[vitepress-fast] ${label}: ${item.page} -> ${detail}`)
   }
   if (result.broken.length > 8) {
     console.error(`[vitepress-fast] ... and ${result.broken.length - 8} more`)
@@ -643,7 +649,10 @@ async function snapshotContext() {
 // normal build path. Honour --check-links / --check-anchors here too,
 // otherwise those flags would silently pass on cached output.
 async function finishSnapshot(mode) {
-  const requested = argv.includes('--check-links') || argv.includes('--check-anchors')
+  const requested =
+    argv.includes('--check-links') ||
+    argv.includes('--check-anchors') ||
+    argv.includes('--check-assets')
   const linksOk = !requested || (await checkOutputLinks())
   await writeReport(linksOk, mode)
   log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
@@ -765,7 +774,7 @@ if (!argv.includes('--no-shard')) {
     if (shared) log('shared build failed; pass --shard to retry with per-shard bundling (cross-shard SPA navigation will be unsafe)')
     process.exit(code)
   }
-  const linksOk = !(argv.includes('--check-links') || argv.includes('--check-anchors')) || (await checkOutputLinks())
+  const linksOk = !(argv.includes('--check-links') || argv.includes('--check-anchors') || argv.includes('--check-assets')) || (await checkOutputLinks())
   await writeReport(linksOk, mode)
   if (!linksOk) process.exit(1)
 
@@ -922,7 +931,7 @@ try {
     }
   }
 
-  const linksOk = !(argv.includes('--check-links') || argv.includes('--check-anchors')) || (await checkOutputLinks())
+  const linksOk = !(argv.includes('--check-links') || argv.includes('--check-anchors') || argv.includes('--check-assets')) || (await checkOutputLinks())
   await writeReport(linksOk, 'single')
   if (!linksOk) process.exitCode = 1
 

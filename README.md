@@ -198,6 +198,7 @@ vitepress-fast [options]
 | `--report <file>` | — | Write a machine-readable JSON build summary |
 | `--check-links` | off | Fail the build when a page links to a missing page |
 | `--check-anchors` | off | Also validate `#fragment` targets (implies `--check-links`) |
+| `--check-assets` | off | Also validate local `img` / `script` / asset `link` targets |
 | `--limit <n>` | `0` | Build only the first N pages (smoke tests) |
 | `--keep` | off | Keep the per-shard directories |
 | `--no-merge` | off | Stop after the shards finish |
@@ -214,7 +215,7 @@ tree-shaking, `--no-fast`, `--no-parallel`, single/shared/sharded/externalized
 mode, and a custom `--search-index` all invalidate a snapshot produced by a
 different variant. A snapshot directory must be empty or contain a valid
 snapshot; otherwise `--save-snapshot` refuses to replace it. Snapshot hits still
-run `--check-links` / `--check-anchors` when requested.
+run `--check-links` / `--check-anchors` / `--check-assets` when requested.
 
 Environment variables:
 
@@ -328,7 +329,7 @@ Disable it with `--no-cache-transforms` when debugging a transform.
 5. `shard-merge.mjs` hard-links the shard trees into `dist/`, unions `hashmap.json`, rewrites the metadata chunk, and rewrites each page's inline `window.__VP_HASH_MAP__` so client-side navigation can resolve every page even on the legacy path.
 6. Shard directories are deleted in a detached process after the timer stops, so cleanup never shows up in the measured build time.
 
-Pass `--check-links` to validate internal links after the build: it scans the `<main>` region of every page (so language switchers and theme navigation do not produce false positives), understands `base`, `cleanUrls`, anchors and relative links, and exits non-zero on the first dead page link. Add `--check-anchors` to resolve `#fragment` targets against the generated HTML as well; it reports broken links and broken anchors separately in the `links` section. `verify-shard.mjs` runs the same check and supports `--check-anchors` (`--no-links` skips it).
+Pass `--check-links` to validate internal links after the build: it scans the `<main>` region of every page (so language switchers and theme navigation do not produce false positives), understands `base`, `cleanUrls`, anchors and relative links, and exits non-zero on the first dead page link. Add `--check-anchors` to resolve `#fragment` targets against the generated HTML as well; it reports broken links and broken anchors separately in the `links` section. Add `--check-assets` to verify local `<img src>`, `<img srcset>`, `<script src>`, media `src` and asset `<link href>` (stylesheet, icon, preload, manifest) references across the whole document, including the head; external, `data:` and other scheme URLs are skipped. `verify-shard.mjs` runs the same check and supports `--check-anchors` (`--no-links` skips it).
 
 Public files are linked into `dist/` once, in the parent, while the workers render; the shards themselves do not copy or link `public/`.
 

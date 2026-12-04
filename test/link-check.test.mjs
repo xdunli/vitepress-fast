@@ -140,3 +140,42 @@ test('unquoted anchor ids are matched', () => {
   assert.equal(result.anchorsBroken, 0)
   assert.deepEqual(result.broken, [])
 })
+
+test('asset checking is opt-in and resolves local img, script and link targets', () => {
+  const root = site(
+    '<img src="/assets/img.png"><img src="/assets/missing.png">' +
+      '<script src="/assets/app.js"></script><script src="/assets/nope.js"></script>' +
+      '<link rel="stylesheet" href="/assets/style.css"><link rel="icon" href="/assets/icon.ico">' +
+      '<link rel="canonical" href="/guide/missing.html">' +
+      '<img src="https://cdn.example/x.png"><img src="data:image/png;base64,AA">' +
+      '<img srcset="/assets/img.png 1x, /assets/missing2.png 2x">'
+  )
+  fs.mkdirSync(path.join(root, 'assets'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'assets', 'img.png'), 'png')
+  fs.writeFileSync(path.join(root, 'assets', 'app.js'), 'js')
+  fs.writeFileSync(path.join(root, 'assets', 'style.css'), 'css')
+
+  const off = checkLinks(root)
+  assert.equal(off.broken.length, 0)
+  assert.equal(off.assetsChecked, 0)
+
+  const result = checkLinks(root, { checkAssets: true })
+  assert.equal(result.assetsChecked, 8)
+  assert.equal(result.assetsBroken, 4)
+  assert.deepEqual(
+    result.broken.filter((item) => item.kind === 'asset').map((item) => item.href),
+    ['/assets/missing.png', '/assets/nope.js', '/assets/missing2.png', '/assets/icon.ico']
+  )
+})
+
+test('asset checking understands a configured base and skips query strings', () => {
+  const root = site(
+    '<img src="/docs/assets/img.png?v=2"><img src="/docs/assets/missing.png#x">'
+  )
+  fs.mkdirSync(path.join(root, 'assets'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'assets', 'img.png'), 'png')
+  const result = checkLinks(root, { base: '/docs/', checkAssets: true })
+  assert.equal(result.assetsChecked, 2)
+  assert.equal(result.assetsBroken, 1)
+  assert.equal(result.broken[0].href, '/docs/assets/missing.png#x')
+})

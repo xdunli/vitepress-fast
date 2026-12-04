@@ -196,6 +196,7 @@ vitepress-fast [选项]
 | `--report <file>` | — | 输出机器可读的 JSON 构建报告 |
 | `--check-links` | 关 | 正文里有死链时让构建失败 |
 | `--check-anchors` | 关 | 同时校验 `#fragment` 锚点（隐含 `--check-links`） |
+| `--check-assets` | 关 | 同时校验本地 `img` / `script` / 资源 `link` 目标 |
 | `--limit <n>` | `0` | 只构建前 N 页，用于冒烟测试 |
 | `--keep` | 关 | 保留各分片目录 |
 | `--no-merge` | 关 | 分片跑完就停，不合并 |
@@ -211,7 +212,7 @@ vitepress-fast [选项]
 `--no-parallel`、单进程/共享/分片/externalize 模式以及自定义
 `--search-index` 都会让不同变体的快照失效。快照目录必须是空目录或有效的
 vitepress-fast 快照，否则 `--save-snapshot` 会拒绝覆盖。命中快照时如果传了
-`--check-links` / `--check-anchors`，仍会执行对应检查。
+`--check-links` / `--check-anchors` / `--check-assets`，仍会执行对应检查。
 
 环境变量：
 
@@ -325,7 +326,7 @@ CI 里可以把 `node_modules/.cache/vitepress-fast/transform-cache.json.gz` 作
 5. `shard-merge.mjs` 把各分片目录硬链接进 `dist/`，合并 `hashmap.json`，重写 metadata chunk，并重写每页内联的 `window.__VP_HASH_MAP__`，旧版分片路径下客户端也能跳到所有页面。
 6. 计时结束后，分片目录由独立进程清理，不会算进构建耗时。
 
-分片模式下 VitePress 自带的 dead-link 检查会被关闭（worker 只认识自己的页面），构建完成后用 `--check-links` 校验正文内链：只扫每页 `<main>`，支持 `base`、`cleanUrls`、锚点和相对链接，发现死链以非零码退出。再加 `--check-anchors` 会把 `#fragment` 锚点也解析到生成的 HTML 上，报告里分别统计死链和坏锚点。`verify-shard.mjs` 也会跑同一套检查并支持 `--check-anchors`（`--no-links` 可关闭）。
+分片模式下 VitePress 自带的 dead-link 检查会被关闭（worker 只认识自己的页面），构建完成后用 `--check-links` 校验正文内链：只扫每页 `<main>`，支持 `base`、`cleanUrls`、锚点和相对链接，发现死链以非零码退出。再加 `--check-anchors` 会把 `#fragment` 锚点也解析到生成的 HTML 上，报告里分别统计死链和坏锚点。加 `--check-assets` 会额外校验整份文档（含 head）里的本地 `<img src>`、`<img srcset>`、`<script src>`、媒体 `src` 以及资源型 `<link href>`（stylesheet、icon、preload、manifest）；外链、`data:` 等协议会跳过。`verify-shard.mjs` 也会跑同一套检查并支持 `--check-anchors`（`--no-links` 可关闭）。
 
 public 文件只在父进程里链接一次（在 worker 渲染的同时），分片本身不再复制或链接 `public/`。
 
