@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { linkTree } from '../lib/link-tree.mjs'
-import { restoreSnapshot, saveSnapshot } from '../lib/snapshot.mjs'
+import { detectBuildTime, restoreSnapshot, saveSnapshot } from '../lib/snapshot.mjs'
 
 test('linkTree mirrors nested files', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-link-'))
@@ -16,6 +16,15 @@ test('linkTree mirrors nested files', () => {
   const result = linkTree(src, dest)
   assert.equal(result.files, 2)
   assert.equal(fs.readFileSync(path.join(dest, 'a', 'b', 'two.txt'), 'utf8'), '2')
+})
+
+test('detectBuildTime ignores build-time text outside the footer', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-detect-'))
+  fs.writeFileSync(
+    path.join(root, 'index.html'),
+    '<body>Build Time prose</body><footer>Build Time real</footer>'
+  )
+  assert.equal(detectBuildTime(root), 'real')
 })
 
 test('snapshot restore rewrites build time without touching the snapshot', async () => {

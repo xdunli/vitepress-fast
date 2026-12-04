@@ -52,14 +52,17 @@ if (footerSample) {
   // Discover a page that actually carries the footer instead of assuming a
   // site-specific fixed path, which silently skipped the check on most sites.
   for (const f of html) {
-    if (/Build Time [^<]+/.test(fs.readFileSync(f, 'utf8'))) {
+    const s = fs.readFileSync(f, 'utf8')
+    if (/<footer\b[^>]*>[\s\S]*?Build Time [^<]+/.test(s)) {
       footerFile = f
       break
     }
   }
 }
 if (footerFile && fs.existsSync(footerFile)) {
-  const m = /Build Time ([^<]+)/.exec(fs.readFileSync(footerFile, 'utf8'))
+  const m = /<footer\b[^>]*>[\s\S]*?Build Time ([^<]+)/.exec(
+    fs.readFileSync(footerFile, 'utf8')
+  )
   footer = m ? m[1].trim() : ''
   if (buildTime && footer !== buildTime) {
     errors.push(`footer build time ${JSON.stringify(footer)} != .buildtime ${JSON.stringify(buildTime)}`)
