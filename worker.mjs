@@ -233,8 +233,15 @@ await build(root, {
 if (captureSearchFile && capturedSearch && !fs.existsSync(captureSearchFile)) {
   const tmp = `${captureSearchFile}.${process.pid}.tmp`
   fs.mkdirSync(path.dirname(captureSearchFile), { recursive: true })
-  fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(capturedSearch)))
-  fs.renameSync(tmp, captureSearchFile)
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(capturedSearch)))
+    fs.renameSync(tmp, captureSearchFile)
+  } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true })
+    } catch {}
+    throw err
+  }
 }
 // Hand the parent this shard's per-page timings so the next build can
 // balance shards by measured cost. Written even when small: the merge is a
@@ -243,8 +250,15 @@ if (pageCosts.size) {
   try {
     const file = path.join(shardRoot, 'page-costs.json')
     const tmp = `${file}.${process.pid}.tmp`
-    fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(pageCosts)))
-    fs.renameSync(tmp, file)
+    try {
+      fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(pageCosts)))
+      fs.renameSync(tmp, file)
+    } catch (err) {
+      try {
+        fs.rmSync(tmp, { force: true })
+      } catch {}
+      throw err
+    }
   } catch {}
 }
 if (htmlStatsFile && htmlCache) {
