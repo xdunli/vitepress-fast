@@ -129,7 +129,7 @@ if (!roundRobin && workers > 1) {
 }
 const workRoot = path.join(
   process.env.VITEPRESS_FAST_TMP || path.join(cwd, '.build-tmp'),
-  `vp-shard-${Date.now()}`
+  `vp-shard-${process.pid}-${Date.now()}`
 )
 const shardDirs = Array.from({ length: workers }, (_, i) => path.join(workRoot, `s${i}`))
 fs.mkdirSync(workRoot, { recursive: true })

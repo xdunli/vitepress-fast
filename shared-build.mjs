@@ -93,7 +93,7 @@ const shikiCacheFile = saveShikiCache
   : ''
 const workRoot = path.join(
   process.env.VITEPRESS_FAST_TMP || path.join(cwd, '.build-tmp'),
-  `vp-shared-${Date.now()}`
+  `vp-shared-${process.pid}-${Date.now()}`
 )
 const tempDir = path.join(workRoot, 'temp')
 const cacheDir = path.join(workRoot, 'cache')
