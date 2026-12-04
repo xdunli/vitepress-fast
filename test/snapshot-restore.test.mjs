@@ -18,6 +18,35 @@ test('linkTree mirrors nested files', () => {
   assert.equal(fs.readFileSync(path.join(dest, 'a', 'b', 'two.txt'), 'utf8'), '2')
 })
 
+test('linkTree replaces a symlinked destination directory', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-link-symlink-'))
+  const src = path.join(root, 'src')
+  const dest = path.join(root, 'dest')
+  const external = path.join(root, 'external')
+  fs.mkdirSync(path.join(src, 'nested'), { recursive: true })
+  fs.writeFileSync(path.join(src, 'nested', 'file.txt'), 'x')
+  fs.mkdirSync(dest, { recursive: true })
+  fs.mkdirSync(external, { recursive: true })
+  fs.symlinkSync(external, path.join(dest, 'nested'), 'junction')
+
+  linkTree(src, dest)
+  assert.equal(fs.readFileSync(path.join(dest, 'nested', 'file.txt'), 'utf8'), 'x')
+  assert.equal(fs.existsSync(path.join(external, 'file.txt')), false)
+})
+
+test('linkTree replaces a destination directory with a source file', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-link-dir-'))
+  const src = path.join(root, 'src')
+  const dest = path.join(root, 'dest')
+  fs.mkdirSync(src, { recursive: true })
+  fs.writeFileSync(path.join(src, 'file.txt'), 'x')
+  fs.mkdirSync(path.join(dest, 'file.txt'), { recursive: true })
+  fs.writeFileSync(path.join(dest, 'file.txt', 'stale.txt'), 'stale')
+
+  linkTree(src, dest)
+  assert.equal(fs.readFileSync(path.join(dest, 'file.txt'), 'utf8'), 'x')
+})
+
 test('detectBuildTime ignores build-time text outside the footer', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-detect-'))
   fs.writeFileSync(
