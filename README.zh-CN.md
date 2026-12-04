@@ -475,6 +475,7 @@ export default defineConfig({
 
 | 选项 | 默认 | 含义 |
 | --- | --- | --- |
+| `fast` | `true` | 总开关；`false` 关闭全部构建期加速（显式 `highlight` / `treeshake` 仍生效） |
 | `highlight` | `'shiki'` | `'shiki'`、`'hljs'` 或 `'none'` |
 | `fastChunks` | `true` | manual-chunks 图遍历更快 |
 | `noCompressedSize` | `true` | 跳过 gzip 体积统计 |

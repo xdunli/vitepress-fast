@@ -477,6 +477,7 @@ Options:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
+| `fast` | `true` | Master switch; `false` disables every build-time shortcut (an explicit `highlight` / `treeshake` still applies) |
 | `highlight` | `'shiki'` | `'shiki'`, `'hljs'` or `'none'` |
 | `fastChunks` | `true` | Faster manual-chunks graph traversal |
 | `noCompressedSize` | `true` | Skip gzip size reporting |
