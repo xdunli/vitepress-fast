@@ -41,6 +41,18 @@ test('--workers wins over the environment', () => {
   }
 })
 
+test('worker counts are capped before they can spawn an absurd number of processes', () => {
+  const old = process.env.VITEPRESS_FAST_WORKERS
+  process.env.VITEPRESS_FAST_WORKERS = '10000'
+  try {
+    assert.equal(resolveWorkers('').workers, 64)
+    assert.equal(resolveWorkers('999').workers, 64)
+  } finally {
+    if (old === undefined) delete process.env.VITEPRESS_FAST_WORKERS
+    else process.env.VITEPRESS_FAST_WORKERS = old
+  }
+})
+
 test('describeWorkers pluralises', () => {
   assert.match(describeWorkers({ workers: 1, source: 'x' }), /1 worker —/)
   assert.match(describeWorkers({ workers: 4, source: 'x' }), /4 workers —/)
