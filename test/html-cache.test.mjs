@@ -234,6 +234,14 @@ test('rejects an invalid cache fingerprint before creating its directory', () =>
   assert.equal(fs.existsSync(cacheDir), false)
 })
 
+test('normalises an uppercase fingerprint to a lowercase generation', () => {
+  const { root, config } = fixture()
+  const cacheDir = path.join(root, 'cache')
+  makeHtmlCache(config, cacheDir, 'A'.repeat(64))
+  assert.equal(fs.existsSync(path.join(cacheDir, 'a'.repeat(16))), true)
+  assert.deepEqual(fs.readdirSync(cacheDir), ['a'.repeat(16)])
+})
+
 test('refuses a symlinked HTML cache generation', (t) => {
   const { root, config } = fixture()
   const cacheDir = path.join(root, 'cache')
