@@ -152,6 +152,23 @@ test('pruneHtmlGenerations can report a dry run without deleting', () => {
   assert.equal(fs.existsSync(path.join(root, 'html', '2222222222222222')), true)
 })
 
+test('pruneHtmlGenerations does not follow a symlinked html root', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-cache-symlink-'))
+  const external = path.join(root, 'external-html')
+  fs.mkdirSync(path.join(external, '1111111111111111'), { recursive: true })
+  fs.writeFileSync(path.join(external, '1111111111111111', 'a.html'), 'keep')
+  const htmlRoot = path.join(root, 'html')
+  try {
+    fs.symlinkSync(external, htmlRoot, process.platform === 'win32' ? 'junction' : 'dir')
+  } catch {
+    t.skip('symlinks are unavailable')
+    return
+  }
+  const result = pruneHtmlGenerations(root, { keep: 0 })
+  assert.equal(result.removed, 0)
+  assert.equal(fs.existsSync(path.join(external, '1111111111111111', 'a.html')), true)
+})
+
 test('cleanCache refuses an unknown empty directory unless forced', () => {
   const root = fixture()
   fs.mkdirSync(path.join(root, 'empty-user-folder'))
