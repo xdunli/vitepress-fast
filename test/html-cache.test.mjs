@@ -83,6 +83,19 @@ test('cache misses when page source changes and for unknown pages', () => {
   assert.deepEqual(cache.stats, { hits: 1, misses: 2, saves: 1 })
 })
 
+test('metadata replacement treats dollar signs literally', () => {
+  const { root, outDir, config } = fixture()
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), 'a'.repeat(64))
+  fs.writeFileSync(
+    path.join(outDir, 'page.html'),
+    '<html><head><script src="/old/assets/metadata.abc123.js"></script></head><body></body></html>'
+  )
+  cache.save('page.md', config)
+  const metadata = '<script src="/new/assets/metadata.def456.js">const x = "$& $1"</script>'
+  assert.equal(cache.apply('page.md', config, { metadataScript: { html: metadata } }), true)
+  assert.match(fs.readFileSync(path.join(outDir, 'page.html'), 'utf8'), /const x = "\$& \$1"/)
+})
+
 test('build time replacement treats dollar signs literally', () => {
   const { root, outDir, config } = fixture()
   const cache = makeHtmlCache(config, path.join(root, 'cache'), 'b'.repeat(64), {
