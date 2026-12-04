@@ -56,6 +56,9 @@ const MIME = {
 
 export function createServer(root, options = {}) {
   const base = path.resolve(root)
+  if (!fs.existsSync(base) || !fs.statSync(base).isDirectory()) {
+    throw new Error(`serve root is not a directory: ${base}`)
+  }
   const rawBase = String(options.base || '/').replace(/^\/+|\/+$/g, '')
   const prefix = rawBase ? `/${rawBase}` : ''
 

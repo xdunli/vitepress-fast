@@ -33,6 +33,14 @@ test('serves a page and its directory index', async () => {
   })
 })
 
+test('refuses a serve root that is not a directory', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-serve-file-'))
+  const file = path.join(root, 'dist.html')
+  fs.writeFileSync(file, 'not a directory')
+  assert.throws(() => createServer(file), /not a directory/)
+  assert.throws(() => createServer(path.join(root, 'missing')), /not a directory/)
+})
+
 test('HEAD returns the length without a body', async () => {
   await withServer(async (base) => {
     const res = await fetch(`${base}/`, { method: 'HEAD' })
