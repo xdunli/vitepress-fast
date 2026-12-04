@@ -3,7 +3,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { cleanCache, inspectCache, isKnownCacheEntry, pruneHtmlGenerations } from '../lib/cache-info.mjs'
+import {
+  cleanCache,
+  inspectCache,
+  isKnownCacheEntry,
+  pruneHtmlGenerations,
+  unknownHtmlEntries
+} from '../lib/cache-info.mjs'
 
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-cache-info-'))
@@ -127,6 +133,14 @@ test('pruneHtmlGenerations leaves unknown entries inside html alone', () => {
   const result = pruneHtmlGenerations(root, { keep: 0 })
   assert.equal(result.removed, 2)
   assert.equal(fs.existsSync(path.join(root, 'html', 'notes', 'keep.txt')), true)
+})
+
+test('unknownHtmlEntries reports names that are not cache generations', () => {
+  const root = fixture()
+  assert.deepEqual(unknownHtmlEntries(root), [])
+  fs.mkdirSync(path.join(root, 'html', 'notes'))
+  fs.writeFileSync(path.join(root, 'html', 'keep.txt'), 'keep')
+  assert.deepEqual(unknownHtmlEntries(root).sort(), ['keep.txt', 'notes'])
 })
 
 test('pruneHtmlGenerations can report a dry run without deleting', () => {

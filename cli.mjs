@@ -215,9 +215,8 @@ function formatAge(ms) {
 
 // `cache` is a maintenance command: no VitePress import, no build.
 if (cacheCommand) {
-  const { inspectCache, cleanCache, isKnownCacheEntry, pruneHtmlGenerations } = await import(
-    './lib/cache-info.mjs'
-  )
+  const { inspectCache, cleanCache, isKnownCacheEntry, pruneHtmlGenerations, unknownHtmlEntries } =
+    await import('./lib/cache-info.mjs')
   let action = 'info'
   let first = 1
   if (argv[1] && !argv[1].startsWith('-')) {
@@ -269,6 +268,15 @@ if (cacheCommand) {
         `[vitepress-fast] refusing to prune ${dir}: it contains non-cache entries (${unknown
           .slice(0, 3)
           .join(', ')}); pass --force if this really is a cache directory`
+      )
+      process.exit(1)
+    }
+    const unknownHtml = unknownHtmlEntries(dir)
+    if (unknownHtml.length > 0 && !argv.includes('--force')) {
+      console.error(
+        `[vitepress-fast] refusing to prune ${path.join(dir, 'html')}: it contains non-cache entries (${unknownHtml
+          .slice(0, 3)
+          .join(', ')}); pass --force if this really is an HTML cache directory`
       )
       process.exit(1)
     }
