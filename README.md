@@ -409,7 +409,7 @@ It reports:
 | `bodyDiff` | Pages whose visible text differs from the reference |
 | `codeBlockDiff` | Pages whose `<pre>` markup differs |
 | `missingRefs` | HTML asset references with no file behind them |
-| `links` | Internal links checked, and how many were broken; with `--check-anchors`, anchor targets are counted separately |
+| `links` | Internal links checked, and how many were broken; with `--check-anchors`, anchor targets are counted separately; with `--check-assets`, asset references are too |
 | `searchChunks` | Size of the per-locale search chunks |
 | `pagesWithShiki` / `pagesWithHljs` | Which highlighter actually produced the markup |
 

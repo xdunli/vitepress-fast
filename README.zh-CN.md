@@ -406,7 +406,7 @@ node node_modules/vitepress-fast/verify-shard.mjs \
 | `bodyDiff` | 可见正文与参考构建不同的页面数 |
 | `codeBlockDiff` | `<pre>` 标记不同的页面数 |
 | `missingRefs` | HTML 引用但磁盘上不存在的资源 |
-| `links` | 检查的正文内链数与死链数；加 `--check-anchors` 时另外统计锚点目标 |
+| `links` | 检查的正文内链数与死链数；加 `--check-anchors` 时另外统计锚点目标；加 `--check-assets` 时还统计资源引用 |
 | `searchChunks` | 各语言搜索 chunk 的大小 |
 | `pagesWithShiki` / `pagesWithHljs` | 实际由哪种高亮器生成的标记 |
 
