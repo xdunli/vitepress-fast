@@ -214,7 +214,7 @@ Snapshots are keyed by the build variant: `--limit`, the highlighter,
 tree-shaking, `--no-fast`, `--no-parallel`, single/shared/sharded/externalized
 mode, and a custom `--search-index` all invalidate a snapshot produced by a
 different variant. A snapshot directory must be empty or contain a valid
-snapshot; otherwise `--save-snapshot` refuses to replace it. Saving takes a sibling `<snapshot-dir>.lock` so two builds cannot interleave their copies; a lock older than ten minutes is treated as stale. Snapshot hits still
+snapshot; otherwise `--save-snapshot` refuses to replace it. Saving and restoring take a sibling `<snapshot-dir>.lock` so two builds cannot interleave their copies; a lock older than ten minutes is treated as stale. Snapshot hits still
 run `--check-links` / `--check-anchors` / `--check-assets` when requested.
 
 Environment variables:

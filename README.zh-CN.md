@@ -211,7 +211,7 @@ vitepress-fast [选项]
 快照按构建变体区分：`--limit`、高亮模式、tree-shaking、`--no-fast`、
 `--no-parallel`、单进程/共享/分片/externalize 模式以及自定义
 `--search-index` 都会让不同变体的快照失效。快照目录必须是空目录或有效的
-vitepress-fast 快照，否则 `--save-snapshot` 会拒绝覆盖。保存时会占用同级的 `<snapshot-dir>.lock`，避免两个构建交错复制；超过十分钟的锁按陈旧锁回收。命中快照时如果传了
+vitepress-fast 快照，否则 `--save-snapshot` 会拒绝覆盖。保存和恢复时会占用同级的 `<snapshot-dir>.lock`，避免两个构建交错复制；超过十分钟的锁按陈旧锁回收。命中快照时如果传了
 `--check-links` / `--check-anchors` / `--check-assets`，仍会执行对应检查。
 
 环境变量：
