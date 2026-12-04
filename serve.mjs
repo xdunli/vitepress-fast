@@ -15,6 +15,13 @@ function isInside(root, target) {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
 }
 
+// `encodeURI` deliberately leaves `?` and `#` alone, but they are ordinary
+// characters in a decoded pathname. Encode them so a directory such as
+// `guide#1` redirects to `/guide%231/` instead of a fragment.
+function encodePathname(value) {
+  return encodeURI(value).replace(/#/g, '%23').replace(/\?/g, '%3F')
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -162,7 +169,7 @@ export function createServer(root, options = {}) {
     // The bare base path is a directory too. Redirect before trying files so
     // relative links in index.html resolve under `/base/`, not `/`.
     if (prefix && rawPath === prefix) {
-      res.writeHead(301, { location: `${encodeURI(prefix)}/${parsed.search}` }).end()
+      res.writeHead(301, { location: `${encodePathname(prefix)}/${parsed.search}` }).end()
       return
     }
 
@@ -196,7 +203,7 @@ export function createServer(root, options = {}) {
             // and assets resolve the same way a real static host does.
             if (!urlPath.endsWith('/')) {
               const redirectPath = `${prefix}${urlPath === '/' ? '' : urlPath}/`
-              res.writeHead(301, { location: `${encodeURI(redirectPath)}${parsed.search}` }).end()
+              res.writeHead(301, { location: `${encodePathname(redirectPath)}${parsed.search}` }).end()
               return
             }
             send(req, res, index)
