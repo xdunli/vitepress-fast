@@ -297,7 +297,10 @@ if (cacheCommand) {
     }
     let result
     try {
-      result = cleanCache(dir, { htmlOnly: argv.includes('--html-only') })
+      result = cleanCache(dir, {
+        htmlOnly: argv.includes('--html-only'),
+        force: argv.includes('--force')
+      })
     } catch (error) {
       console.error(`[vitepress-fast] ${error.message}`)
       process.exit(1)

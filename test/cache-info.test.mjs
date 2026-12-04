@@ -8,10 +8,10 @@ import { cleanCache, inspectCache, isKnownCacheEntry, pruneHtmlGenerations } fro
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-cache-info-'))
   fs.writeFileSync(path.join(root, 'transform-cache.json.gz'), 'abc')
-  fs.mkdirSync(path.join(root, 'html', 'fp1'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'html', 'fp1', 'a.html'), '12345')
-  fs.mkdirSync(path.join(root, 'html', 'fp2'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'html', 'fp2', 'b.html'), '1234567')
+  fs.mkdirSync(path.join(root, 'html', '1111111111111111'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'html', '1111111111111111', 'a.html'), '12345')
+  fs.mkdirSync(path.join(root, 'html', '2222222222222222'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'html', '2222222222222222', 'b.html'), '1234567')
   return root
 }
 
@@ -24,8 +24,8 @@ test('inspectCache reports sizes, html generations and groups', () => {
   assert.equal(stats.htmlFiles, 2)
   assert.equal(stats.htmlBytes, 12)
   assert.equal(stats.htmlGenerations, 2)
-  assert.equal(stats.htmlGenerationBytes.fp1, 5)
-  assert.equal(stats.htmlGenerationBytes.fp2, 7)
+  assert.equal(stats.htmlGenerationBytes['1111111111111111'], 5)
+  assert.equal(stats.htmlGenerationBytes['2222222222222222'], 7)
   assert.equal(stats.groups['transform-cache.json.gz'].files, 1)
   assert.equal(stats.groups.html.files, 2)
 })
@@ -34,16 +34,16 @@ test('pruneHtmlGenerations keeps the newest generations and other cache files', 
   const root = fixture()
   const old = new Date('2020-01-01T00:00:00Z')
   const recent = new Date('2020-01-02T00:00:00Z')
-  fs.utimesSync(path.join(root, 'html', 'fp1', 'a.html'), old, old)
-  fs.utimesSync(path.join(root, 'html', 'fp2', 'b.html'), recent, recent)
+  fs.utimesSync(path.join(root, 'html', '1111111111111111', 'a.html'), old, old)
+  fs.utimesSync(path.join(root, 'html', '2222222222222222', 'b.html'), recent, recent)
 
   const result = pruneHtmlGenerations(root, { keep: 1 })
   assert.equal(result.removed, 1)
-  assert.deepEqual(result.generations, ['fp1'])
+  assert.deepEqual(result.generations, ['1111111111111111'])
   assert.equal(result.files, 1)
   assert.equal(result.bytes, 5)
-  assert.equal(fs.existsSync(path.join(root, 'html', 'fp1')), false)
-  assert.equal(fs.existsSync(path.join(root, 'html', 'fp2')), true)
+  assert.equal(fs.existsSync(path.join(root, 'html', '1111111111111111')), false)
+  assert.equal(fs.existsSync(path.join(root, 'html', '2222222222222222')), true)
   assert.equal(fs.existsSync(path.join(root, 'transform-cache.json.gz')), true)
 })
 
@@ -51,14 +51,14 @@ test('pruneHtmlGenerations always protects the current generation', () => {
   const root = fixture()
   const old = new Date('2020-01-01T00:00:00Z')
   const recent = new Date('2020-01-02T00:00:00Z')
-  fs.utimesSync(path.join(root, 'html', 'fp1', 'a.html'), old, old)
-  fs.utimesSync(path.join(root, 'html', 'fp2', 'b.html'), recent, recent)
+  fs.utimesSync(path.join(root, 'html', '1111111111111111', 'a.html'), old, old)
+  fs.utimesSync(path.join(root, 'html', '2222222222222222', 'b.html'), recent, recent)
 
-  const result = pruneHtmlGenerations(root, { keep: 1, currentFp: 'fp1' })
+  const result = pruneHtmlGenerations(root, { keep: 1, currentFp: '1111111111111111' })
   assert.equal(result.removed, 1)
-  assert.deepEqual(result.generations, ['fp2'])
-  assert.equal(fs.existsSync(path.join(root, 'html', 'fp1')), true)
-  assert.equal(fs.existsSync(path.join(root, 'html', 'fp2')), false)
+  assert.deepEqual(result.generations, ['2222222222222222'])
+  assert.equal(fs.existsSync(path.join(root, 'html', '1111111111111111')), true)
+  assert.equal(fs.existsSync(path.join(root, 'html', '2222222222222222')), false)
 })
 
 test('pruneHtmlGenerations protects a current generation passed as a full fingerprint', () => {
@@ -99,8 +99,8 @@ test('pruneHtmlGenerations can report a dry run without deleting', () => {
   const result = pruneHtmlGenerations(root, { keep: 0, dryRun: true })
   assert.equal(result.removed, 2)
   assert.equal(result.files, 2)
-  assert.equal(fs.existsSync(path.join(root, 'html', 'fp1')), true)
-  assert.equal(fs.existsSync(path.join(root, 'html', 'fp2')), true)
+  assert.equal(fs.existsSync(path.join(root, 'html', '1111111111111111')), true)
+  assert.equal(fs.existsSync(path.join(root, 'html', '2222222222222222')), true)
 })
 
 test('cleanCache --html-only keeps the rest of the cache', () => {
@@ -111,6 +111,15 @@ test('cleanCache --html-only keeps the rest of the cache', () => {
   assert.equal(result.bytes, 12)
   assert.equal(fs.existsSync(path.join(root, 'html')), false)
   assert.equal(fs.existsSync(path.join(root, 'transform-cache.json.gz')), true)
+})
+
+test('cleanCache --html-only refuses unknown entries unless forced', () => {
+  const root = fixture()
+  fs.writeFileSync(path.join(root, 'html', 'keep.txt'), 'not cache')
+  assert.throws(() => cleanCache(root, { htmlOnly: true }), /non-cache entries/)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'keep.txt')), true)
+  assert.equal(cleanCache(root, { htmlOnly: true, force: true }).removed, true)
+  assert.equal(fs.existsSync(path.join(root, 'html')), false)
 })
 
 test('cleanCache removes the whole cache and handles a missing directory', () => {
