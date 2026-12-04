@@ -230,6 +230,12 @@ export async function linkPublicDir(src, dest) {
   walk(src)
   for (const d of dirs) {
     try {
+      // `mkdir -p` through an existing symlink would create every public file
+      // in an unrelated directory. Replace a symlinked directory first; a
+      // normal directory is left alone.
+      if (fs.lstatSync(d).isSymbolicLink()) fs.rmSync(d, { recursive: true, force: true })
+    } catch {}
+    try {
       fs.mkdirSync(d, { recursive: true })
     } catch {
       // A previous build can leave a file (or a symlink) where this build has

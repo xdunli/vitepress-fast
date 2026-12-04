@@ -57,6 +57,23 @@ test('a stale destination file is replaced by a public directory', async () => {
   assert.equal(fs.readFileSync(path.join(dest, 'nested', 'one.txt'), 'utf8'), 'one')
 })
 
+test('a symlinked destination directory is replaced instead of followed', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-public-symlink-'))
+  const src = path.join(root, 'public')
+  const dest = path.join(root, 'dist')
+  const external = path.join(root, 'external')
+  fs.mkdirSync(path.join(src, 'nested'), { recursive: true })
+  fs.writeFileSync(path.join(src, 'nested', 'file.txt'), 'public')
+  fs.mkdirSync(dest, { recursive: true })
+  fs.mkdirSync(external, { recursive: true })
+  fs.symlinkSync(external, path.join(dest, 'nested'), 'junction')
+
+  const result = await linkPublicDir(src, dest)
+  assert.equal(result.linked + result.copied, 1)
+  assert.equal(fs.readFileSync(path.join(dest, 'nested', 'file.txt'), 'utf8'), 'public')
+  assert.equal(fs.existsSync(path.join(external, 'file.txt')), false)
+})
+
 test('linkPublicDir refuses to write into the public tree itself', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-public-overlap-'))
   const src = path.join(root, 'public')
