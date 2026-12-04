@@ -66,12 +66,12 @@ test('pruneHtmlGenerations protects a current generation passed as a full finger
   const current = '0123456789abcdef'
   fs.mkdirSync(path.join(root, 'html', current), { recursive: true })
   fs.writeFileSync(path.join(root, 'html', current, 'current.html'), 'new')
-  fs.mkdirSync(path.join(root, 'html', 'older'), { recursive: true })
-  fs.writeFileSync(path.join(root, 'html', 'older', 'old.html'), 'old')
+  fs.mkdirSync(path.join(root, 'html', 'fedcba9876543210'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'html', 'fedcba9876543210', 'old.html'), 'old')
   const old = new Date('2020-01-01T00:00:00Z')
   const recent = new Date('2020-01-02T00:00:00Z')
   fs.utimesSync(path.join(root, 'html', current, 'current.html'), old, old)
-  fs.utimesSync(path.join(root, 'html', 'older', 'old.html'), recent, recent)
+  fs.utimesSync(path.join(root, 'html', 'fedcba9876543210', 'old.html'), recent, recent)
 
   // Automatic pruning gets the full 64-character fingerprint, while the
   // cache directory is named after its first 16 characters.
@@ -81,7 +81,7 @@ test('pruneHtmlGenerations protects a current generation passed as a full finger
   })
   assert.equal(result.removed, 1)
   assert.equal(fs.existsSync(path.join(root, 'html', current)), true)
-  assert.equal(fs.existsSync(path.join(root, 'html', 'older')), false)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'fedcba9876543210')), false)
 })
 
 test('pruneHtmlGenerations with keep 0 removes every HTML generation', () => {
@@ -92,6 +92,15 @@ test('pruneHtmlGenerations with keep 0 removes every HTML generation', () => {
   assert.equal(result.bytes, 12)
   assert.equal(fs.existsSync(path.join(root, 'html')), true)
   assert.equal(fs.existsSync(path.join(root, 'transform-cache.json.gz')), true)
+})
+
+test('pruneHtmlGenerations leaves unknown entries inside html alone', () => {
+  const root = fixture()
+  fs.mkdirSync(path.join(root, 'html', 'notes'))
+  fs.writeFileSync(path.join(root, 'html', 'notes', 'keep.txt'), 'keep')
+  const result = pruneHtmlGenerations(root, { keep: 0 })
+  assert.equal(result.removed, 2)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'notes', 'keep.txt')), true)
 })
 
 test('pruneHtmlGenerations can report a dry run without deleting', () => {
