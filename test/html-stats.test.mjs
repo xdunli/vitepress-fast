@@ -25,3 +25,14 @@ test('collects only stats files and tolerates broken entries', () => {
   assert.deepEqual(collectHtmlStats(root), { hits: 5, misses: 5, saves: 1, workers: 2 })
   assert.equal(readHtmlStats(path.join(root, 'missing.json')), null)
 })
+
+test('a failed stats write removes its temporary file', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-html-stats-'))
+  const target = path.join(root, 'already-a-directory')
+  fs.mkdirSync(target)
+  assert.throws(() => writeHtmlStats(target, { hits: 1 }))
+  assert.deepEqual(
+    fs.readdirSync(root).filter((name) => name.endsWith('.tmp')),
+    []
+  )
+})
