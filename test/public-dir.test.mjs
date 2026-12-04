@@ -41,3 +41,18 @@ test('a stale destination directory is replaced by a public file', async () => {
   assert.equal(result.linked + result.copied, 1)
   assert.equal(fs.readFileSync(path.join(dest, 'robots.txt'), 'utf8'), 'fresh')
 })
+
+test('a stale destination file is replaced by a public directory', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-public-stale-dir-'))
+  const src = path.join(root, 'public')
+  const dest = path.join(root, 'dist')
+  fs.mkdirSync(path.join(src, 'nested'), { recursive: true })
+  fs.writeFileSync(path.join(src, 'nested', 'one.txt'), 'one')
+  fs.mkdirSync(dest, { recursive: true })
+  fs.writeFileSync(path.join(dest, 'nested'), 'stale')
+
+  const result = await linkPublicDir(src, dest)
+
+  assert.equal(result.linked + result.copied, 1)
+  assert.equal(fs.readFileSync(path.join(dest, 'nested', 'one.txt'), 'utf8'), 'one')
+})

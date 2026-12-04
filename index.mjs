@@ -217,7 +217,16 @@ export async function linkPublicDir(src, dest) {
     }
   }
   walk(src)
-  for (const d of dirs) fs.mkdirSync(d, { recursive: true })
+  for (const d of dirs) {
+    try {
+      fs.mkdirSync(d, { recursive: true })
+    } catch {
+      // A previous build can leave a file (or a symlink) where this build has
+      // a directory. Replace that entry rather than aborting the whole build.
+      fs.rmSync(d, { force: true })
+      fs.mkdirSync(d, { recursive: true })
+    }
+  }
   await Promise.all(
     files.map(async ({ from, to }) => {
       const replace = () => fs.promises.rm(to, { recursive: true, force: true })
