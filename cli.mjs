@@ -204,13 +204,13 @@ function formatBytes(bytes) {
 }
 
 function formatAge(ms) {
-  const seconds = Math.max(0, Math.round(ms / 1000))
+  const seconds = Math.max(0, Math.floor(ms / 1000))
   if (seconds < 60) return `${seconds}s`
-  const minutes = Math.round(seconds / 60)
+  const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m`
-  const hours = Math.round(minutes / 60)
+  const hours = Math.floor(minutes / 60)
   if (hours < 48) return `${hours}h`
-  return `${Math.round(hours / 24)}d`
+  return `${Math.floor(hours / 24)}d`
 }
 
 // `cache` is a maintenance command: no VitePress import, no build.
@@ -596,7 +596,9 @@ if (!argv.includes('--no-shard')) {
     ctx = await snapshotContext()
     if (!force && isSnapshotValid(snapshotDir, ctx.fingerprint)) {
       const btFile = path.join(repoRoot, '.buildtime')
-      const bt = fs.existsSync(btFile) ? fs.readFileSync(btFile, 'utf8').trim() : undefined
+      const bt = fs.existsSync(btFile)
+        ? fs.readFileSync(btFile, 'utf8').trim()
+        : new Date().toLocaleString('zh-CN')
       await restoreSnapshot(snapshotDir, ctx.cfg.outDir, bt)
       log(`snapshot HIT, restored ${ctx.cfg.outDir}`)
       await writeReport(true, 'snapshot')
