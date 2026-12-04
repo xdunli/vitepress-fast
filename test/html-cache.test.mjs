@@ -233,3 +233,23 @@ test('rejects an invalid cache fingerprint before creating its directory', () =>
   assert.throws(() => makeHtmlCache(config, cacheDir, '../escape'), /invalid HTML cache fingerprint/)
   assert.equal(fs.existsSync(cacheDir), false)
 })
+
+test('refuses a symlinked HTML cache generation', (t) => {
+  const { root, config } = fixture()
+  const cacheDir = path.join(root, 'cache')
+  const external = path.join(root, 'external-cache')
+  fs.mkdirSync(external, { recursive: true })
+  fs.mkdirSync(cacheDir, { recursive: true })
+  const fp = 'a'.repeat(64)
+  try {
+    fs.symlinkSync(
+      external,
+      path.join(cacheDir, fp.slice(0, 16)),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+  } catch {
+    t.skip('symlinks are unavailable')
+    return
+  }
+  assert.throws(() => makeHtmlCache(config, cacheDir, fp), /symlinked HTML cache generation/)
+})
