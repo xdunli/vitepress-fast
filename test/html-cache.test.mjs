@@ -33,7 +33,7 @@ test('cache hit rewrites build-specific URLs and restores social icons', () => {
     <link rel="modulepreload" href="/old/assets/chunks/old.js">
     <link rel="modulepreload" href="/old/assets/chunks/old2.js">
     <script id="check-dark-mode">/* appearance */</script>
-</head><body><span class="vpi-social-github"></span><footer>Build Time old</footer></body></html>`
+</head><body><code>Build Time must stay literal</code><span class="vpi-social-github"></span><footer>Build Time old</footer></body></html>`
   fs.writeFileSync(path.join(outDir, 'page.html'), html)
   cache.save('page.md', config)
 
@@ -61,6 +61,7 @@ test('cache hit rewrites build-specific URLs and restores social icons', () => {
   assert.match(out, /\/docs\/assets\/chunks\/theme\.NEW\.js/)
   assert.match(out, /\/docs\/assets\/page\.NEW\.lean\.js/)
   assert.match(out, /Build Time 2026-12-04/)
+  assert.match(out, /<code>Build Time must stay literal<\/code>/)
   assert.ok(usedIcons.has('github'))
   // The preload block keeps its original position and leaves no blank gaps.
   assert.match(
