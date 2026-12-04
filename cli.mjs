@@ -477,11 +477,13 @@ const snapshotExtra = [
   `noFast=${argv.includes('--no-fast')}`,
   `noParallel=${argv.includes('--no-parallel')}`,
   `mode=${
-    argv.includes('--externalize')
-      ? 'externalize'
-      : argv.includes('--shard') && !argv.includes('--shared')
-        ? 'shard'
-        : 'shared'
+    argv.includes('--no-shard')
+      ? 'single'
+      : argv.includes('--externalize')
+        ? 'externalize'
+        : argv.includes('--shard') && !argv.includes('--shared')
+          ? 'shard'
+          : 'shared'
   }`
 ]
 const configDirOf = (cfg) => (cfg.configPath ? path.dirname(cfg.configPath) : '')
