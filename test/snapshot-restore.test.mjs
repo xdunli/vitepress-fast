@@ -81,3 +81,22 @@ test('saveSnapshot refuses a snapshot path that overlaps the output', () => {
   fs.mkdirSync(out, { recursive: true })
   assert.throws(() => saveSnapshot(snapshot, out, 'fp', 'now'), /inside its own output/)
 })
+
+test('restoreSnapshot refuses an output that would delete the snapshot', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-restore-overlap-'))
+  const dist = path.join(root, 'dist')
+  const snapshot = path.join(root, 'snapshot')
+  fs.mkdirSync(dist, { recursive: true })
+  fs.writeFileSync(path.join(dist, 'index.html'), '<footer>Build Time old</footer>')
+  saveSnapshot(snapshot, dist, 'fp', 'old')
+
+  await assert.rejects(restoreSnapshot(snapshot, snapshot, 'new'), /overlapping output/)
+  assert.equal(fs.existsSync(path.join(snapshot, 'meta.json')), true)
+  assert.equal(fs.existsSync(path.join(snapshot, 'dist', 'index.html')), true)
+
+  await assert.rejects(
+    restoreSnapshot(snapshot, path.join(snapshot, 'out'), 'new'),
+    /overlapping output/
+  )
+  assert.equal(fs.existsSync(path.join(snapshot, 'dist', 'index.html')), true)
+})
