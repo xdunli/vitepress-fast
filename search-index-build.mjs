@@ -32,7 +32,7 @@ const limit = Number(arg('limit', '0')) || 0
 const cfg = await resolveConfig(root, 'build', 'production')
 if (limit > 0) cfg.pages = cfg.pages.slice(0, limit)
 
-const merged = {}
+const merged = Object.create(null)
 let parts = 0
 const captures = await Promise.all(
   Array.from({ length: shards }, async (_, i) => {
@@ -88,8 +88,15 @@ for (const page of cfg.pages) {
 const index = buildSearchIndex(ctx, docs)
 fs.mkdirSync(path.dirname(outFile), { recursive: true })
 const tmp = `${outFile}.${process.pid}.tmp`
-fs.writeFileSync(tmp, JSON.stringify(index))
-fs.renameSync(tmp, outFile)
+try {
+  fs.writeFileSync(tmp, JSON.stringify(index))
+  fs.renameSync(tmp, outFile)
+} catch (err) {
+  try {
+    fs.rmSync(tmp, { force: true })
+  } catch {}
+  throw err
+}
 const line =
   `[search-index] pages=${cfg.pages.length} sections=${docs.length} skipped=${skipped} missing=${missing} parts=${parts} bytes=${fs.statSync(outFile).size}`
 console.log(line)
