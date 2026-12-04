@@ -50,6 +50,28 @@ const HIGHLIGHT_MODES = ['shiki', 'hljs', 'none']
 
 function normalizeOptions(raw = {}) {
   const opts = { ...defaults, ...raw }
+  // `fast: false` is the programmatic equivalent of the CLI's `--no-fast`:
+  // keep the plugin registered (search capture still needs it) but turn off
+  // every build-time shortcut. An explicit highlight mode and an explicit
+  // treeshake choice are output decisions, so they survive the master switch.
+  if (raw.fast === false) {
+    Object.assign(opts, {
+      fast: false,
+      fastChunks: false,
+      noCompressedSize: false,
+      cssMinify: false,
+      fastGit: false,
+      shikiCache: false,
+      saveShikiCache: false,
+      fastStatic: false,
+      hardlinkPublic: false,
+      stableChunks: false,
+      cacheTransforms: false,
+      rollupCache: false
+    })
+    if (raw.highlight === undefined) opts.highlight = 'shiki'
+    if (raw.treeshake === undefined) opts.treeshake = true
+  }
   // Backwards compatibility: `fastHighlight: true` meant highlight.js.
   if (raw.fastHighlight === true && raw.highlight === undefined) opts.highlight = 'hljs'
   if (!HIGHLIGHT_MODES.includes(opts.highlight)) opts.highlight = 'shiki'
