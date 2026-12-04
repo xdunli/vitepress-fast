@@ -281,7 +281,7 @@ async function buildExternalized() {
   const shards = Array.from({ length: workers }, (_, i) =>
     cfg.pages.filter((_, idx) => idx % workers === i)
   )
-  const pageOutputs = []
+  const pageOutputsByShard = Array.from({ length: workers }, () => [])
   await Promise.all(
     shards.map(async (shardPages, i) => {
       const input = {}
@@ -342,9 +342,10 @@ async function buildExternalized() {
           }
         }
       })
-      pageOutputs.push(...(res.output || []))
+      pageOutputsByShard[i].push(...(res.output || []))
     })
   )
+  const pageOutputs = pageOutputsByShard.flat()
 
   const serverInput = { app: path.resolve(internals.APP_PATH, 'ssr.js') }
   for (const p of cfg.pages) {
@@ -378,7 +379,7 @@ async function buildExternalized() {
   // Copy shell + page outputs into the final dist.
   for (const [dir, outs] of [
     [shellDir, shellOutput],
-    ...shards.map((_, i) => [path.join(pagesRoot, `s${i}`), pageOutputs])
+    ...shards.map((_, i) => [path.join(pagesRoot, `s${i}`), pageOutputsByShard[i]])
   ]) {
     for (const o of outs) {
       const src = path.join(dir, o.fileName)
