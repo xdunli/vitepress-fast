@@ -79,6 +79,7 @@ test('cache misses when page source changes and for unknown pages', () => {
   fs.writeFileSync(path.join(config.srcDir, 'page.md'), '# changed')
   assert.equal(cache.apply('page.md', config, {}), false)
   assert.equal(cache.apply('missing.md', config, {}), false)
+  assert.deepEqual(cache.stats, { hits: 1, misses: 2, saves: 1 })
 })
 
 test('a truncated cache entry is discarded instead of served', () => {

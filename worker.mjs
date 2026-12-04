@@ -82,6 +82,7 @@ for (const dir of [outDir, tempDir, cacheDir]) fs.mkdirSync(dir, { recursive: tr
 
 const started = Date.now()
 let capturedSearch = null
+let htmlCache = null
 // Per-page build cost (ms) captured by the transformHtml wrapper below;
 // written to disk after the build so the next build can balance shards.
 const pageCosts = new Map()
@@ -96,7 +97,8 @@ await build(root, {
       capturedSearch = cfg.__vpFastSearchCapture
     }
     if (htmlCacheDir && htmlFp) {
-      cfg.__vpFastHtmlCache = makeHtmlCache(cfg, htmlCacheDir, htmlFp)
+      htmlCache = makeHtmlCache(cfg, htmlCacheDir, htmlFp)
+      cfg.__vpFastHtmlCache = htmlCache
     }
     if (searchIndexFile) {
       if (waitSearchIndex) cfg.__vpFastSearchIndexFile = searchIndexFile
@@ -241,6 +243,7 @@ if (pageCosts.size) {
 const cpu = process.cpuUsage()
 console.log(
   `[vp-fast worker ${shard + 1}/${total}] done in ${((Date.now() - started) / 1000).toFixed(2)}s` +
+    (htmlCache ? ` (html cache: ${htmlCache.stats.hits} hit, ${htmlCache.stats.misses} miss)` : '') +
     (process.env.VITEPRESS_FAST_DEBUG
       ? ` cpu=${((cpu.user + cpu.system) / 1e6).toFixed(1)}s`
       : '')

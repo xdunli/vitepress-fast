@@ -783,6 +783,13 @@ try {
     }
   })
 
+  if (htmlCache) {
+    log(
+      `html cache: ${htmlCache.stats.hits} hit, ${htmlCache.stats.misses} miss` +
+        (htmlCache.stats.saves ? `, ${htmlCache.stats.saves} saved` : '')
+    )
+  }
+
   if (cacheMaxHtmlGenerations > 0 && htmlFp) {
     try {
       const pruned = pruneHtmlGenerations(cacheDir, {
