@@ -250,8 +250,15 @@ if (!indexFile && limit === 0 && fs.existsSync(packagedIndexRead) && fs.existsSy
 function atomicWriteSync(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, data)
-  fs.renameSync(tmp, file)
+  try {
+    fs.writeFileSync(tmp, data)
+    fs.renameSync(tmp, file)
+  } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true, recursive: true })
+    } catch {}
+    throw err
+  }
 }
 
 async function saveIndexMeta() {
@@ -264,11 +271,16 @@ async function saveIndexMeta() {
 
 async function saveIndexCache() {
   if (limit > 0) return
+  const tmp = `${packagedIndex}.${process.pid}.tmp`
   try {
-    fs.copyFileSync(indexFile, `${packagedIndex}.${process.pid}.tmp`)
-    fs.renameSync(`${packagedIndex}.${process.pid}.tmp`, packagedIndex)
+    fs.copyFileSync(indexFile, tmp)
+    fs.renameSync(tmp, packagedIndex)
     atomicWriteSync(packagedMeta, await saveIndexMeta())
-  } catch {}
+  } catch {
+    try {
+      fs.rmSync(tmp, { force: true })
+    } catch {}
+  }
 }
 
 const serialIndex = process.env.VITEPRESS_FAST_SERIAL_INDEX === '1'
@@ -399,7 +411,7 @@ function runWorker(i) {
 // Union them into the package cache so later builds can skip Shiki entirely.
 async function mergeShikiCacheParts(dirs) {
   const target = path.join(cacheDir, 'shiki-cache.json.gz')
-  const merged = {}
+  const merged = Object.create(null)
   let salt = null
   let parts = 0
   // Read + gunzip + parse each worker's cache part in parallel, then merge
@@ -429,8 +441,15 @@ async function mergeShikiCacheParts(dirs) {
   fs.mkdirSync(path.dirname(target), { recursive: true })
   const payload = zlib.gzipSync(Buffer.from(JSON.stringify({ salt, entries: merged })), { level: 9 })
   const tmp = `${target}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, payload)
-  fs.renameSync(tmp, target)
+  try {
+    fs.writeFileSync(tmp, payload)
+    fs.renameSync(tmp, target)
+  } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true })
+    } catch {}
+    throw err
+  }
   log(
     `shiki cache: ${Object.keys(merged).length} blocks from ${parts} parts -> ${(
       payload.length / 1024 / 1024
@@ -464,7 +483,7 @@ async function mergeTransformCacheParts(dirs) {
     })
   )
   let fingerprint = null
-  const entries = {}
+  const entries = Object.create(null)
   for (const data of loaded) {
     if (!data?.entries) continue
     if (fingerprint === null) fingerprint = data.fingerprint
@@ -477,19 +496,23 @@ async function mergeTransformCacheParts(dirs) {
   // write full maps; unioning those is harmless. This keeps the merge cost
   // O(cache + total deltas) instead of O(N * cache).
   try {
-    let base = {}
+    let base = Object.create(null)
     if (fs.existsSync(target)) {
       const data = JSON.parse(zlib.gunzipSync(await fs.promises.readFile(target)))
       if (data?.fingerprint === fingerprint && data?.entries) base = data.entries
     }
-    const merged = { ...base, ...entries }
-    const maxEntries = Number(process.env.VITEPRESS_FAST_CACHE_MAX_ENTRIES) || 50000
+    const merged = Object.assign(Object.create(null), base, entries)
+    const maxEntriesRaw = Number(process.env.VITEPRESS_FAST_CACHE_MAX_ENTRIES)
+    const maxEntries =
+      Number.isFinite(maxEntriesRaw) && maxEntriesRaw > 0
+        ? Math.floor(maxEntriesRaw)
+        : 50000
     let finalEntries = merged
     const keys = Object.keys(merged)
     if (keys.length > maxEntries) {
       // Object insertion order puts the oldest base entries first; keep the
       // newest tail so a large site cannot grow one gzip without bound.
-      finalEntries = {}
+      finalEntries = Object.create(null)
       for (const key of keys.slice(-maxEntries)) finalEntries[key] = merged[key]
     }
     const payload = zlib.gzipSync(
@@ -500,8 +523,15 @@ async function mergeTransformCacheParts(dirs) {
     // Write-then-rename: a crash mid-write must not truncate a cache that
     // took every worker a full build to produce.
     const tmp = `${target}.${process.pid}.tmp`
-    fs.writeFileSync(tmp, payload)
-    fs.renameSync(tmp, target)
+    try {
+      fs.writeFileSync(tmp, payload)
+      fs.renameSync(tmp, target)
+    } catch (err) {
+      try {
+        fs.rmSync(tmp, { force: true })
+      } catch {}
+      throw err
+    }
     transformCacheEntries = Object.keys(finalEntries).length
   } catch {}
 }
