@@ -32,7 +32,7 @@ export interface VitepressFastOptions {
   cssMinify?: boolean
   /** Hard-link `public/` instead of copying. Default true. */
   hardlinkPublic?: boolean
-  /** Disable Rollup tree-shaking. Default true. */
+  /** Enable Rollup tree-shaking. Default true; false skips it. */
   treeshake?: boolean
   /** Keep client chunk names stable across builds. Default false. */
   stableChunks?: boolean

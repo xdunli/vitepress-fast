@@ -486,6 +486,7 @@ export default defineConfig({
 | `fastChunks` | `true` | manual-chunks 图遍历更快 |
 | `noCompressedSize` | `true` | 跳过 gzip 体积统计 |
 | `fastGit` | `true` | 一次 `git log` 拿所有 `lastUpdated` 值 |
+| `treeshake` | `true` | 启用 Rollup tree-shaking；`false` 跳过 |
 | `shikiCache` | `true` | Shiki 输出的内存缓存 + 可选文件缓存 |
 | `saveShikiCache` | `false` | 把 Shiki 缓存写到磁盘 |
 | `hardlinkPublic` | `true` | `public/` 用硬链接而不是复制 |

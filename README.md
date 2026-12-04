@@ -489,6 +489,7 @@ Options:
 | `fastChunks` | `true` | Faster manual-chunks graph traversal |
 | `noCompressedSize` | `true` | Skip gzip size reporting |
 | `fastGit` | `true` | One `git log` call for all `lastUpdated` values |
+| `treeshake` | `true` | Enable Rollup tree-shaking; `false` skips it |
 | `shikiCache` | `true` | In-memory + optional file cache for Shiki output |
 | `saveShikiCache` | `false` | Write the Shiki cache to disk |
 | `hardlinkPublic` | `true` | Hard-link `public/` instead of copying |
