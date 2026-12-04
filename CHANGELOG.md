@@ -8,6 +8,7 @@ semantic versioning.
 
 ### Changes
 
+- fix: run test files without shell globs on Node 20
 - perf: move build caches out of the package and honour cgroup limits
 - feat(cli): add help, reports and link checks; serve HEAD and Range
 - fix: hard-link snapshot restores, fingerprint theme config and complete inline hash maps
