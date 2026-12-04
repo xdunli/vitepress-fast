@@ -319,6 +319,9 @@ if (cacheCommand) {
     const age = updatedAt ? `, ${formatAge(Date.now() - updatedAt)} old` : ''
     console.log(`  html/${name} ${formatBytes(bytes)}${age}`)
   }
+  if (generations.length > 6) {
+    console.log(`  ... ${generations.length - 6} more HTML generation${generations.length - 6 === 1 ? '' : 's'}`)
+  }
   const groups = Object.entries(stats.groups).sort((a, b) => b[1].bytes - a[1].bytes)
   for (const [name, value] of groups.slice(0, 12)) {
     console.log(

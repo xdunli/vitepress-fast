@@ -78,10 +78,11 @@ test('anchor checking validates cross-page and same-page fragments', () => {
 })
 
 test('anchor checking decodes URL-encoded and HTML-escaped ids', () => {
-  const root = site('<a href="/guide/one.html#hello%20world">space</a>')
+  const root = site('<a href="/guide/one.html#hello%20world">space</a><a href="/guide/one.html#a&amp;b">amp</a>')
   fs.writeFileSync(
     path.join(root, 'guide', 'one.html'),
-    '<h2 id="hello world">hello</h2><a href="../">up</a>'
+    '<h2 id="hello&#x20;world">hello</h2><h2 id="a&#38;b">amp</h2><a href="../">up</a>'
   )
-  assert.equal(checkLinks(root, { checkAnchors: true }).anchorsBroken, 0)
+  const result = checkLinks(root, { checkAnchors: true })
+  assert.equal(result.anchorsBroken, 0)
 })
