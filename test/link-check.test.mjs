@@ -16,7 +16,7 @@ function site(linksHtml) {
 
 test('valid, external and anchor links are accepted', () => {
   const root = site(
-    '<a href="/guide/one.html">one</a><a href="https://example.com">x</a><a href="#top">top</a><a href="mailto:a@b.c">mail</a>'
+    '<a href="/guide/one.html">one</a><a href="https://example.com">x</a><a href="#top">top</a><a href="mailto:a@b.c">mail</a><a href=\'/guide/one.html\'>single</a>'
   )
   const result = checkLinks(root)
   assert.deepEqual(result.broken, [])
