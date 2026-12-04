@@ -92,6 +92,24 @@ test('pruneHtmlGenerations protects a current generation passed as a full finger
   assert.equal(fs.existsSync(path.join(root, 'html', 'fedcba9876543210')), false)
 })
 
+test('pruneHtmlGenerations protects a current fingerprint with a trailing slash', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-cache-info-'))
+  const current = '0123456789abcdef'
+  fs.mkdirSync(path.join(root, 'html', current), { recursive: true })
+  fs.writeFileSync(path.join(root, 'html', current, 'current.html'), 'new')
+  fs.mkdirSync(path.join(root, 'html', 'fedcba9876543210'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'html', 'fedcba9876543210', 'old.html'), 'old')
+
+  const result = pruneHtmlGenerations(root, {
+    keep: 1,
+    currentFp: `${current}${'a'.repeat(48)}/`
+  })
+
+  assert.equal(result.removed, 1)
+  assert.equal(fs.existsSync(path.join(root, 'html', current)), true)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'fedcba9876543210')), false)
+})
+
 test('pruneHtmlGenerations with keep 0 removes every HTML generation', () => {
   const root = fixture()
   const result = pruneHtmlGenerations(root, { keep: 0 })
