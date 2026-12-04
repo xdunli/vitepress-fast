@@ -132,3 +132,11 @@ test('unquoted href attributes are checked too', () => {
   assert.equal(result.broken.length, 1)
   assert.equal(result.broken[0].href, '/guide/missing.html')
 })
+
+test('unquoted anchor ids are matched', () => {
+  const root = site('<a href="#unquoted">jump</a>')
+  fs.appendFileSync(path.join(root, 'index.html'), '<h2 id=unquoted>section</h2>')
+  const result = checkLinks(root, { checkAnchors: true })
+  assert.equal(result.anchorsBroken, 0)
+  assert.deepEqual(result.broken, [])
+})
