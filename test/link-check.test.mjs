@@ -109,3 +109,16 @@ test('anchor checking decodes URL-encoded and HTML-escaped ids', () => {
   const result = checkLinks(root, { checkAnchors: true })
   assert.equal(result.anchorsBroken, 0)
 })
+
+test('HTML entities can encode the query, fragment and scheme separators', () => {
+  const root = site(
+    '<a href="/guide/one.html&#35;section">section</a><a href="/guide/one.html&#63;x=1">query</a><a href="&#x68;ttps://example.com">external</a>'
+  )
+  fs.writeFileSync(
+    path.join(root, 'guide', 'one.html'),
+    '<h2 id="section">section</h2><a href="../">up</a>'
+  )
+  const result = checkLinks(root, { checkAnchors: true })
+  assert.equal(result.anchorsChecked, 1)
+  assert.deepEqual(result.broken, [])
+})
