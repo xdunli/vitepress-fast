@@ -179,3 +179,15 @@ test('asset checking understands a configured base and skips query strings', () 
   assert.equal(result.assetsBroken, 1)
   assert.equal(result.broken[0].href, '/docs/assets/missing.png#x')
 })
+
+test('asset checking follows link imagesrcset candidates', () => {
+  const root = site(
+    '<link rel="preload" as="image" imagesrcset="/assets/img.png 1x, /assets/missing.png 2x">'
+  )
+  fs.mkdirSync(path.join(root, 'assets'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'assets', 'img.png'), 'png')
+  const result = checkLinks(root, { checkAssets: true })
+  assert.equal(result.assetsChecked, 2)
+  assert.equal(result.assetsBroken, 1)
+  assert.equal(result.broken[0].kind, 'asset')
+})
