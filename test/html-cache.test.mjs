@@ -83,6 +83,23 @@ test('cache misses when page source changes and for unknown pages', () => {
   assert.deepEqual(cache.stats, { hits: 1, misses: 2, saves: 1 })
 })
 
+test('build time replacement treats dollar signs literally', () => {
+  const { root, outDir, config } = fixture()
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), 'b'.repeat(64), {
+    buildTime: 'literal $& value'
+  })
+  fs.writeFileSync(
+    path.join(outDir, 'page.html'),
+    '<html><body><footer>Build Time old</footer></body></html>'
+  )
+  cache.save('page.md', config)
+  assert.equal(cache.apply('page.md', config, {}), true)
+  assert.match(
+    fs.readFileSync(path.join(outDir, 'page.html'), 'utf8'),
+    /Build Time literal \$& value/
+  )
+})
+
 test('saving a new revision evicts the older cache entry for the page', () => {
   const { root, outDir, config } = fixture()
   const cache = makeHtmlCache(config, path.join(root, 'cache'), 'c'.repeat(64))
