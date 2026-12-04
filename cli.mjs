@@ -31,6 +31,7 @@ import {
 } from './lib/snapshot.mjs'
 import { makeHtmlCache } from './lib/html-cache.mjs'
 import { computeHtmlFingerprint } from './lib/html-fingerprint.mjs'
+import { pruneHtmlGenerations } from './lib/cache-info.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cwd = process.cwd()
@@ -80,6 +81,7 @@ Build
   --html-cache              reuse rendered HTML for unchanged pages
   --cache-dir <dir>         cache location (default node_modules/.cache/vitepress-fast)
   --cache-max-entries <n>   transform-cache entry cap (default 50000)
+  --cache-max-html-generations <n> keep N HTML cache generations (0 disables pruning)
   --shard                   legacy per-shard bundling
   --no-shared               same as --shard
   --shared                  force the shared-bundle path
@@ -371,7 +373,8 @@ const BUILD_BOOLEAN = new Set([
 ])
 const BUILD_VALUE = new Set([
   'root', 'repo', 'workers', 'limit', 'out-dir', 'concurrency', 'search-index',
-  'snapshot-dir', 'report', 'cache-dir', 'cache-max-entries'
+  'snapshot-dir', 'report', 'cache-dir', 'cache-max-entries',
+  'cache-max-html-generations'
 ])
 for (let i = 0; i < argv.length; i++) {
   const token = argv[i]
@@ -429,6 +432,12 @@ const cacheMaxEntries = requireInt(
   10000000
 )
 process.env.VITEPRESS_FAST_CACHE_MAX_ENTRIES = String(cacheMaxEntries)
+const cacheMaxHtmlGenerations = requireInt(
+  'cache-max-html-generations',
+  arg('cache-max-html-generations', '0'),
+  0,
+  1000
+)
 const buildConcurrency = requireInt('concurrency', arg('concurrency', '0'), 0, 64)
 const noHighlight = argv.includes('--no-highlight')
 const snapshotDir = path.resolve(arg('snapshot-dir', path.join(here, 'snapshot')))
@@ -607,6 +616,9 @@ if (!argv.includes('--no-shard')) {
   if (argv.includes('--no-treeshake')) args.push('--no-treeshake')
   if (argv.includes('--no-fast')) args.push('--no-fast')
   if (argv.includes('--html-cache')) args.push('--html-cache')
+  if (cacheMaxHtmlGenerations > 0) {
+    args.push('--cache-max-html-generations', String(cacheMaxHtmlGenerations))
+  }
   if (externalize && shared) args.push('--externalize')
   const concurrency = arg('concurrency', '')
   if (concurrency) args.push('--concurrency', concurrency)
@@ -675,8 +687,9 @@ try {
   const htmlCacheEnabled =
     argv.includes('--html-cache') && !usesRolldown() && !noFast
   let htmlCache = null
+  let htmlFp = ''
   if (htmlCacheEnabled) {
-    const htmlFp = await computeHtmlFingerprint({
+    htmlFp = await computeHtmlFingerprint({
       cwd,
       pluginRoot: here,
       cfg,
@@ -755,6 +768,20 @@ try {
         })
     }
   })
+
+  if (cacheMaxHtmlGenerations > 0 && htmlFp) {
+    const pruned = pruneHtmlGenerations(cacheDir, {
+      keep: cacheMaxHtmlGenerations,
+      currentFp: htmlFp
+    })
+    if (pruned.removed > 0) {
+      log(
+        `html cache: pruned ${pruned.removed} old generation${
+          pruned.removed === 1 ? '' : 's'
+        } (${formatBytes(pruned.bytes)})`
+      )
+    }
+  }
 
   const linksOk = !(argv.includes('--check-links') || argv.includes('--check-anchors')) || (await checkOutputLinks())
   await writeReport(linksOk, 'single')

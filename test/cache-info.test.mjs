@@ -47,6 +47,20 @@ test('pruneHtmlGenerations keeps the newest generations and other cache files', 
   assert.equal(fs.existsSync(path.join(root, 'transform-cache.json.gz')), true)
 })
 
+test('pruneHtmlGenerations always protects the current generation', () => {
+  const root = fixture()
+  const old = new Date('2020-01-01T00:00:00Z')
+  const recent = new Date('2020-01-02T00:00:00Z')
+  fs.utimesSync(path.join(root, 'html', 'fp1', 'a.html'), old, old)
+  fs.utimesSync(path.join(root, 'html', 'fp2', 'b.html'), recent, recent)
+
+  const result = pruneHtmlGenerations(root, { keep: 1, currentFp: 'fp1' })
+  assert.equal(result.removed, 1)
+  assert.deepEqual(result.generations, ['fp2'])
+  assert.equal(fs.existsSync(path.join(root, 'html', 'fp1')), true)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'fp2')), false)
+})
+
 test('pruneHtmlGenerations with keep 0 removes every HTML generation', () => {
   const root = fixture()
   const result = pruneHtmlGenerations(root, { keep: 0 })

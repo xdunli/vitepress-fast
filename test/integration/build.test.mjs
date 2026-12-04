@@ -75,12 +75,15 @@ test('the single-process path renders from its HTML cache on a second run', { ti
   const cache = path.join(tmp, 'cache')
   const out1 = path.join(tmp, 'dist1')
   const out2 = path.join(tmp, 'dist2')
+  fs.mkdirSync(path.join(cache, 'html', 'stale-generation'), { recursive: true })
+  fs.writeFileSync(path.join(cache, 'html', 'stale-generation', 'old.html'), 'old')
   const base = [
     '--root', fixture,
     '--no-shard',
     '--limit', '2',
     '--workers', '1',
     '--html-cache',
+    '--cache-max-html-generations', '1',
     '--no-cache-transforms',
     '--cache-dir', cache
   ]
@@ -107,4 +110,9 @@ test('the single-process path renders from its HTML cache on a second run', { ti
     assert.equal(normalize(b), normalize(a), `cached HTML differs for ${file}`)
   }
   assert.ok(fs.existsSync(path.join(cache, 'html')), 'HTML cache directory missing')
+  assert.equal(
+    fs.existsSync(path.join(cache, 'html', 'stale-generation')),
+    false,
+    'stale HTML generation should be pruned'
+  )
 })

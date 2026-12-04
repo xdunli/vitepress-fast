@@ -24,6 +24,7 @@ import { cacheReadPath } from './lib/cache-dir.mjs'
 import { createSearchContext, docsFromHtml, buildSearchIndex } from './lib/search-docs.mjs'
 import { searchSourceFingerprint } from './lib/search-fingerprint.mjs'
 import { computeHtmlFingerprint } from './lib/html-fingerprint.mjs'
+import { pruneHtmlGenerations } from './lib/cache-info.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cwd = process.cwd()
@@ -50,6 +51,10 @@ const cacheTransforms = argv.includes('--cache-transforms')
 const keep = argv.includes('--keep')
 const noFast = argv.includes('--no-fast')
 const htmlCache = argv.includes('--html-cache') && !noFast
+const cacheMaxHtmlGenerations = Math.max(
+  0,
+  Math.floor(Number(arg('cache-max-html-generations', '0')) || 0)
+)
 const noMerge = argv.includes('--no-merge')
 const siteRoot = path.resolve(arg('root', path.join(cwd, 'docs')))
 const cacheDir = path.resolve(
@@ -701,6 +706,19 @@ try {
     }
     if (built) await applyIndex(JSON.parse(fs.readFileSync(built, 'utf8')), 'child process')
     else await buildIndexFromCapture()
+  }
+  if (cacheMaxHtmlGenerations > 0 && htmlFp) {
+    const pruned = pruneHtmlGenerations(cacheDir, {
+      keep: cacheMaxHtmlGenerations,
+      currentFp: htmlFp
+    })
+    if (pruned.removed > 0) {
+      log(
+        `html cache: pruned ${pruned.removed} old generation${
+          pruned.removed === 1 ? '' : 's'
+        } (${(pruned.bytes / 1024).toFixed(1)} KB)`
+      )
+    }
   }
   log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
   // Authoring step, deliberately after the timing line: it only needs to run

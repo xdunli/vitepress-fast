@@ -21,6 +21,7 @@ import { vitepressInfo } from './lib/vp-compat.mjs'
 import { loadInternalFns } from './lib/internals.mjs'
 import { searchSourceFingerprint } from './lib/search-fingerprint.mjs'
 import { computeHtmlFingerprint } from './lib/html-fingerprint.mjs'
+import { pruneHtmlGenerations } from './lib/cache-info.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const cwd = process.cwd()
@@ -45,6 +46,10 @@ const saveShikiCache = argv.includes('--save-shiki-cache')
 const keep = argv.includes('--keep')
 const noFast = argv.includes('--no-fast')
 const htmlCache = argv.includes('--html-cache') && !noFast
+const cacheMaxHtmlGenerations = Math.max(
+  0,
+  Math.floor(Number(arg('cache-max-html-generations', '0')) || 0)
+)
 const profile = argv.includes('--profile')
 const noTreeshake = argv.includes('--no-treeshake')
 const cacheTransforms = argv.includes('--cache-transforms')
@@ -556,6 +561,20 @@ function stopRenderWorkers() {
     await internals.generateSitemap(cfg, pageMetaMap)
   }
   await cfg.buildEnd?.(cfg)
+
+  if (cacheMaxHtmlGenerations > 0 && htmlFp) {
+    const pruned = pruneHtmlGenerations(buildCacheDir, {
+      keep: cacheMaxHtmlGenerations,
+      currentFp: htmlFp
+    })
+    if (pruned.removed > 0) {
+      log(
+        `html cache: pruned ${pruned.removed} old generation${
+          pruned.removed === 1 ? '' : 's'
+        } (${(pruned.bytes / 1024).toFixed(1)} KB)`
+      )
+    }
+  }
 
   log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
 } catch (err) {

@@ -185,6 +185,7 @@ vitepress-fast [选项]
 | `--html-cache` | 关 | 源文件未变的页面直接复用已渲染 HTML |
 | `--cache-dir <dir>` | `node_modules/.cache/vitepress-fast` | 转换、Shiki、HTML、搜索缓存的位置 |
 | `--cache-max-entries <n>` | `50000` | 转换缓存条目上限 |
+| `--cache-max-html-generations <n>` | `0` | 构建成功后最多保留 N 代 HTML 缓存（0 关闭自动清理；当前代次始终保留） |
 | `--shared` | 开 | 只打包一次再分片渲染（默认；只保留一份客户端 runtime，SPA 跳转才正常） |
 | `--externalize` | 关 | 实验功能：外壳一次 + 每分片 page chunk + SSR（隐含 `--shared`） |
 | `--no-parallel` | 关 | 关闭 client/server 并行补丁 |
@@ -268,7 +269,7 @@ vitepress-fast                      # 平时跑，直接读缓存
 
 这个缓存默认关闭，因为它会跳过 VitePress 的 SSR 钩子。如果主题在 `transformHtml` / `postRender` 里注入请求相关或时间相关的 HTML，就不要开。构建后的链接和锚点检查仍然读取最终 `dist/`，所以 `--check-links --check-anchors` 可以和缓存一起用。
 
-旧缓存代次不会自动删除，用内置命令查看和清理：
+旧缓存代次默认不会自动删除；显式加 `--cache-max-html-generations <n>` 后，成功构建会保留当前代次加上最新的若干代，并且不会动转换、Shiki 和搜索索引缓存。`cache prune` 用同样的策略提供独立命令。也可以用内置命令查看和清理：
 
 ```bash
 vitepress-fast cache info                 # 文件数、字节数、HTML 代次及每代大小

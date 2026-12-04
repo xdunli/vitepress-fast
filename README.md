@@ -187,6 +187,7 @@ vitepress-fast [options]
 | `--html-cache` | off | Reuse rendered HTML for pages whose source is unchanged |
 | `--cache-dir <dir>` | `node_modules/.cache/vitepress-fast` | Where transform, Shiki, HTML and search caches live |
 | `--cache-max-entries <n>` | `50000` | Hard cap on transform-cache entries |
+| `--cache-max-html-generations <n>` | `0` | Keep at most N HTML cache generations after a build (0 disables pruning; the current generation is always kept) |
 | `--shared` | on | Bundle once and render shards from it (default; keeps a single client runtime so SPA navigation works) |
 | `--externalize` | off | Experimental: client shell once + per-shard page chunks + SSR (implies `--shared`) |
 | `--no-parallel` | off | Disable the parallel client/server patch |
@@ -270,7 +271,7 @@ On a hit the build rewrites the app/style/font URLs, the `modulepreload` list, t
 
 The cache is opt-in because it skips VitePress' SSR hooks. If your theme injects request-specific or time-specific HTML in `transformHtml` / `postRender`, leave it off. Internal link and anchor checks still read the final `dist/`, so `--check-links --check-anchors` work with cached pages.
 
-Old cache generations are not deleted automatically. Inspect and clean them with the built-in cache commands:
+Old cache generations are not deleted automatically unless you opt in with `--cache-max-html-generations <n>`: after a successful build the plugin keeps the current generation plus the newest remaining ones, and never touches transform, Shiki or search-index caches. `cache prune` provides the same policy as a standalone command. Inspect and clean them with the built-in cache commands:
 
 ```bash
 vitepress-fast cache info                 # files, bytes, HTML generations and per-generation sizes
