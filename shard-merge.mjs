@@ -114,7 +114,9 @@ export function rewriteInlineHashMap(html, hashmapJson) {
 }
 
 export async function finalizeMerge(shardDirs, state, log = console.log) {
-  const hashmap = {}
+  // A page path such as `__proto__.md` must stay an ordinary key when the
+  // shard maps are unioned; a null-prototype object has no setter to trigger.
+  const hashmap = Object.create(null)
   const shardHashmaps = await Promise.all(
     shardDirs.map(async (shardDir) => {
       const f = path.join(shardDir, 'dist', 'hashmap.json')

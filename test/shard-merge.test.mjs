@@ -50,3 +50,19 @@ test('mergeShards unions the hash map into every page', async () => {
   const merged = literalMap(fs.readFileSync(path.join(out, 'index.html'), 'utf8'))
   assert.deepEqual(merged, { 'index.md': 'aaaa', 'guide/page.md': 'bbbb' })
 })
+
+test('a __proto__ page key stays an own hash-map key', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-merge-proto-'))
+  const shard = path.join(root, 's0')
+  fs.mkdirSync(path.join(shard, 'dist', 'assets'), { recursive: true })
+  fs.writeFileSync(path.join(shard, 'dist', 'index.html'), page('home'))
+  fs.writeFileSync(path.join(shard, 'dist', 'hashmap.json'), '{"__proto__":"evil"}')
+
+  const out = path.join(root, 'out')
+  const result = await mergeShards([shard], out, () => {})
+  assert.equal(result.pages, 1)
+  const data = JSON.parse(fs.readFileSync(path.join(out, 'hashmap.json'), 'utf8'))
+  assert.equal(Object.prototype.hasOwnProperty.call(data, '__proto__'), true)
+  assert.equal(data['__proto__'], 'evil')
+  assert.equal({}.evil, undefined)
+})
