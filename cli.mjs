@@ -17,6 +17,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
+import os from 'node:os'
 import { spawn } from 'node:child_process'
 import { applyToSiteConfig } from './index.mjs'
 import { resolveWorkers, describeWorkers } from './lib/workers.mjs'
@@ -31,6 +32,7 @@ import {
 } from './lib/snapshot.mjs'
 import { makeHtmlCache } from './lib/html-cache.mjs'
 import { computeHtmlFingerprint } from './lib/html-fingerprint.mjs'
+import { readHtmlStats } from './lib/html-stats.mjs'
 import { pruneHtmlGenerations } from './lib/cache-info.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -462,6 +464,7 @@ const t0 = Date.now()
 const log = (...p) => console.log(`[vitepress-fast +${((Date.now() - t0) / 1000).toFixed(2)}s]`, ...p)
 
 let lastLinkResult = null
+let lastHtmlStats = null
 // VitePress disables its dead-link check on the parallel paths, so run it on
 // the merged result instead. Only page content is checked; theme links such as
 // the language switcher are allowed to point outside the current locale.
@@ -524,6 +527,13 @@ async function writeReport(ok, mode) {
     cacheDir,
     cache,
     htmlCache: argv.includes('--html-cache') && !usesRolldown(),
+    htmlCacheStats: lastHtmlStats
+      ? {
+          hits: lastHtmlStats.hits,
+          misses: lastHtmlStats.misses,
+          saves: lastHtmlStats.saves
+        }
+      : undefined,
     htmlCacheDir: path.join(cacheDir, 'html'),
     treeshake: !argv.includes('--no-treeshake'),
     workers,
@@ -615,6 +625,9 @@ if (!argv.includes('--no-shard')) {
   }
 
   const args = [path.join(here, shared ? 'shared-build.mjs' : 'shard-build.mjs')]
+  const htmlStatsFile = argv.includes('--html-cache')
+    ? path.join(os.tmpdir(), `vitepress-fast-html-stats-${process.pid}-${Date.now()}.json`)
+    : ''
   // The child resolves its own site config, so it must see the same --root
   // the parent used (defaulting to cwd/docs otherwise builds the wrong site).
   args.push('--root', root)
@@ -630,6 +643,7 @@ if (!argv.includes('--no-shard')) {
   if (argv.includes('--no-treeshake')) args.push('--no-treeshake')
   if (argv.includes('--no-fast')) args.push('--no-fast')
   if (argv.includes('--html-cache')) args.push('--html-cache')
+  if (htmlStatsFile) args.push('--html-stats', htmlStatsFile)
   if (cacheMaxHtmlGenerations > 0) {
     args.push('--cache-max-html-generations', String(cacheMaxHtmlGenerations))
   }
@@ -650,6 +664,18 @@ if (!argv.includes('--no-shard')) {
     }`
   )
   const code = await runChild(args)
+  if (htmlStatsFile) {
+    lastHtmlStats = code === 0 ? readHtmlStats(htmlStatsFile) : null
+    try {
+      fs.unlinkSync(htmlStatsFile)
+    } catch {}
+    if (lastHtmlStats) {
+      log(
+        `html cache: ${lastHtmlStats.hits} hit, ${lastHtmlStats.misses} miss` +
+          (lastHtmlStats.saves ? `, ${lastHtmlStats.saves} saved` : '')
+      )
+    }
+  }
   const mode = externalize && shared ? 'externalized' : shared ? 'shared' : 'sharded'
   if (code !== 0) {
     await writeReport(false, mode)
@@ -784,6 +810,7 @@ try {
   })
 
   if (htmlCache) {
+    lastHtmlStats = htmlCache.stats
     log(
       `html cache: ${htmlCache.stats.hits} hit, ${htmlCache.stats.misses} miss` +
         (htmlCache.stats.saves ? `, ${htmlCache.stats.saves} saved` : '')

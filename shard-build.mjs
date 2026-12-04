@@ -24,6 +24,7 @@ import { cacheReadPath } from './lib/cache-dir.mjs'
 import { createSearchContext, docsFromHtml, buildSearchIndex } from './lib/search-docs.mjs'
 import { searchSourceFingerprint } from './lib/search-fingerprint.mjs'
 import { computeHtmlFingerprint } from './lib/html-fingerprint.mjs'
+import { collectHtmlStats, writeHtmlStats } from './lib/html-stats.mjs'
 import { pruneHtmlGenerations } from './lib/cache-info.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -51,6 +52,7 @@ const cacheTransforms = argv.includes('--cache-transforms')
 const keep = argv.includes('--keep')
 const noFast = argv.includes('--no-fast')
 const htmlCache = argv.includes('--html-cache') && !noFast
+const htmlStatsFile = arg('html-stats', '')
 const cacheMaxHtmlGenerations = Math.max(
   0,
   Math.floor(Number(arg('cache-max-html-generations', '0')) || 0)
@@ -333,6 +335,7 @@ function runWorker(i) {
     if (pageAssignment) args.push('--pages-file', path.join(workRoot, `pages-${i}.json`))
     if (htmlCache && htmlFp) {
       args.push('--html-cache-dir', path.join(cacheDir, 'html'), '--html-fp', htmlFp)
+      if (htmlStatsFile) args.push('--html-stats', path.join(workRoot, `html-stats-${i}.json`))
     }
 
     if (limit > 0) args.push('--limit', String(limit))
@@ -664,6 +667,12 @@ try {
   await Promise.all(workerPromises)
   if (publicPromise) await publicPromise
   if (indexPromise) await indexPromise
+  if (htmlStatsFile && htmlFp) {
+    try {
+      const stats = collectHtmlStats(workRoot)
+      writeHtmlStats(htmlStatsFile, stats)
+    } catch {}
+  }
   log('all shards done')
   if (limit === 0) await mergeTransformCacheParts(shardDirs)
   if (limit === 0) {

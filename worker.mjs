@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import { applyToSiteConfig } from './index.mjs'
 import { createHtmlCacheBuild } from './lib/html-cache-build.mjs'
 import { makeHtmlCache } from './lib/html-cache.mjs'
+import { writeHtmlStats } from './lib/html-stats.mjs'
 import { usesRolldown } from './lib/vp-compat.mjs'
 
 const require = createRequire(path.join(process.cwd(), 'package.json'))
@@ -49,6 +50,7 @@ const captureSearchFile = arg('capture-search', '')
 const pagesFile = arg('pages-file', '')
 const htmlCacheDir = arg('html-cache-dir', '')
 const htmlFp = arg('html-fp', '')
+const htmlStatsFile = arg('html-stats', '')
 const noFast = argv.includes('--no-fast')
 
 if (htmlCacheDir && htmlFp && !usesRolldown() && !noFast) {
@@ -238,6 +240,11 @@ if (pageCosts.size) {
     const tmp = `${file}.${process.pid}.tmp`
     fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(pageCosts)))
     fs.renameSync(tmp, file)
+  } catch {}
+}
+if (htmlStatsFile && htmlCache) {
+  try {
+    writeHtmlStats(htmlStatsFile, htmlCache.stats)
   } catch {}
 }
 const cpu = process.cpuUsage()

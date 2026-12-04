@@ -10,6 +10,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { loadInternalFns } from './lib/internals.mjs'
 import { makeHtmlCache } from './lib/html-cache.mjs'
+import { writeHtmlStats } from './lib/html-stats.mjs'
 import { usesRolldown } from './lib/vp-compat.mjs'
 
 const cwd = process.cwd()
@@ -34,6 +35,7 @@ const stateFile = path.resolve(arg('state', ''))
 const iconsFile = arg('icons', '')
 const htmlCacheDir = arg('html-cache-dir', '')
 const htmlFp = arg('html-fp', '')
+const htmlStatsFile = arg('html-stats', '')
 const concurrency = Number(arg('concurrency', '0')) || 0
 
 const started = Date.now()
@@ -98,6 +100,11 @@ for (const page of pages) {
 
 if (iconsFile) {
   fs.writeFileSync(iconsFile, JSON.stringify([...usedIcons]))
+}
+if (htmlStatsFile && htmlCache) {
+  try {
+    writeHtmlStats(htmlStatsFile, htmlCache.stats)
+  } catch {}
 }
 console.log(
   `[vp-fast render ${shard + 1}/${total}] ${pages.length} pages in ${(

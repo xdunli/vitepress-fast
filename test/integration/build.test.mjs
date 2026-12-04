@@ -90,8 +90,11 @@ test('the single-process path renders from its HTML cache on a second run', { ti
 
   const first = await run([...base, '--out-dir', out1])
   assert.equal(first.code, 0, `first build failed\n${first.stdout}\n${first.stderr}`)
-  const second = await run([...base, '--out-dir', out2])
+  const second = await run([...base, '--out-dir', out2, '--report', path.join(tmp, 'report.json')])
   assert.equal(second.code, 0, `second build failed\n${second.stdout}\n${second.stderr}`)
+  const report = JSON.parse(fs.readFileSync(path.join(tmp, 'report.json'), 'utf8'))
+  assert.ok(report.htmlCacheStats.hits >= 2, 'report should include HTML cache hits')
+  assert.ok(report.htmlCacheStats.misses >= 0)
 
   const htmlFiles = []
   const walk = (dir, rel = '') => {

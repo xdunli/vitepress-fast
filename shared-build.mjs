@@ -21,6 +21,7 @@ import { vitepressInfo } from './lib/vp-compat.mjs'
 import { loadInternalFns } from './lib/internals.mjs'
 import { searchSourceFingerprint } from './lib/search-fingerprint.mjs'
 import { computeHtmlFingerprint } from './lib/html-fingerprint.mjs'
+import { collectHtmlStats, writeHtmlStats } from './lib/html-stats.mjs'
 import { pruneHtmlGenerations } from './lib/cache-info.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -46,6 +47,7 @@ const saveShikiCache = argv.includes('--save-shiki-cache')
 const keep = argv.includes('--keep')
 const noFast = argv.includes('--no-fast')
 const htmlCache = argv.includes('--html-cache') && !noFast
+const htmlStatsFile = arg('html-stats', '')
 const cacheMaxHtmlGenerations = Math.max(
   0,
   Math.floor(Number(arg('cache-max-html-generations', '0')) || 0)
@@ -496,6 +498,7 @@ function runRender(i) {
         '--html-cache-dir', path.join(buildCacheDir, 'html'),
         '--html-fp', htmlFp
       )
+      if (htmlStatsFile) args.push('--html-stats', path.join(workRoot, `html-stats-${i}.json`))
     }
     const child = spawn(process.execPath, args, {
       cwd,
@@ -532,6 +535,11 @@ function stopRenderWorkers() {
     throw err
   }
   log(`render: ${((Date.now() - tr) / 1000).toFixed(2)}s`)
+  if (htmlStatsFile && htmlFp) {
+    try {
+      writeHtmlStats(htmlStatsFile, collectHtmlStats(workRoot))
+    } catch {}
+  }
 
   // ── finalize: hashmap, icons, sitemap ───────────────────────────────────
   fs.writeFileSync(path.join(outDir, 'hashmap.json'), JSON.stringify(pageToHashMap))
