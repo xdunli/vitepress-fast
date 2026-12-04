@@ -275,11 +275,12 @@ vitepress-fast                      # 平时跑，直接读缓存
 vitepress-fast cache info                 # 文件数、字节数、HTML 代次及每代大小
 vitepress-fast cache info --json          # 机器可读
 vitepress-fast cache prune --html-keep 3  # 保留最新的 3 代 HTML 缓存
+vitepress-fast cache prune --html-keep 0 --dry-run  # 只预览将要删除的内容
 vitepress-fast cache clean --html-only    # 只清 html/，其他文件不动
 vitepress-fast cache clean                # 清空整个 vitepress-fast 缓存
 ```
 
-三个命令都支持 `--cache-dir <dir>`；目录还不存在时 `cache info` 也会正常退出（退出码 0）。`cache clean` 发现目录里有非缓存文件会拒绝删除，除非显式加 `--force`，避免手误写错缓存路径删掉项目目录；`--html-only` 只动 `html/`，其他文件不会阻止清理。`cache prune` 按文件修改时间保留最新的若干代，转换、Shiki 和搜索索引缓存不受影响；`--html-keep 0` 会清掉全部 HTML 代次。
+三个命令都支持 `--cache-dir <dir>`；目录还不存在时 `cache info` 也会正常退出（退出码 0）。`cache clean` 发现目录里有非缓存文件会拒绝删除，除非显式加 `--force`，避免手误写错缓存路径删掉项目目录；`--html-only` 只动 `html/`，其他文件不会阻止清理。`cache prune` 按文件修改时间保留最新的若干代，转换、Shiki 和搜索索引缓存不受影响；`--html-keep 0` 会清掉全部 HTML 代次，`--dry-run` 只预览、不写盘。
 
 ## 转换缓存
 

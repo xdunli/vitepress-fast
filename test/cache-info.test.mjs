@@ -71,6 +71,15 @@ test('pruneHtmlGenerations with keep 0 removes every HTML generation', () => {
   assert.equal(fs.existsSync(path.join(root, 'transform-cache.json.gz')), true)
 })
 
+test('pruneHtmlGenerations can report a dry run without deleting', () => {
+  const root = fixture()
+  const result = pruneHtmlGenerations(root, { keep: 0, dryRun: true })
+  assert.equal(result.removed, 2)
+  assert.equal(result.files, 2)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'fp1')), true)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'fp2')), true)
+})
+
 test('cleanCache --html-only keeps the rest of the cache', () => {
   const root = fixture()
   const result = cleanCache(root, { htmlOnly: true })

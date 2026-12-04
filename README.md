@@ -277,11 +277,12 @@ Old cache generations are not deleted automatically unless you opt in with `--ca
 vitepress-fast cache info                 # files, bytes, HTML generations and per-generation sizes
 vitepress-fast cache info --json          # machine-readable
 vitepress-fast cache prune --html-keep 3  # keep the 3 newest HTML generations
+vitepress-fast cache prune --html-keep 0 --dry-run  # show what would be removed
 vitepress-fast cache clean --html-only    # drop only html/ (other files are left alone)
 vitepress-fast cache clean                # drop the whole vitepress-fast cache
 ```
 
-All three commands accept `--cache-dir <dir>`; `cache info` exits 0 even when the directory does not exist yet. `cache clean` refuses a directory that contains non-cache files unless you add `--force`, so a mistyped cache path cannot delete a project folder; `--html-only` only touches `html/`, so unrelated files do not block it. `cache prune` uses the file modification times to keep the newest generations and leaves transform, Shiki and search-index caches untouched; `--html-keep 0` removes every HTML generation.
+All three commands accept `--cache-dir <dir>`; `cache info` exits 0 even when the directory does not exist yet. `cache clean` refuses a directory that contains non-cache files unless you add `--force`, so a mistyped cache path cannot delete a project folder; `--html-only` only touches `html/`, so unrelated files do not block it. `cache prune` uses the file modification times to keep the newest generations and leaves transform, Shiki and search-index caches untouched; `--html-keep 0` removes every HTML generation, while `--dry-run` previews the deletions without touching the disk.
 
 ## Transform cache
 

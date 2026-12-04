@@ -150,11 +150,12 @@ function printCacheHelp() {
 Usage
   vitepress-fast cache info  [--cache-dir <dir>] [--json]
   vitepress-fast cache clean [--cache-dir <dir>] [--html-only] [--force]
-  vitepress-fast cache prune [--cache-dir <dir>] [--html-keep 3]
+  vitepress-fast cache prune [--cache-dir <dir>] [--html-keep 3] [--dry-run]
 
 The default cache directory is node_modules/.cache/vitepress-fast.
 cache prune keeps the newest HTML generations and leaves other cache files
-alone; --html-keep 0 removes every HTML generation.
+alone; --html-keep 0 removes every HTML generation, and --dry-run only reports
+what would be removed.
 `)
 }
 
@@ -214,7 +215,7 @@ if (cacheCommand) {
     console.error(`[vitepress-fast] unknown cache command: ${action} (expected info, clean or prune)`)
     process.exit(1)
   }
-  const CACHE_BOOLEAN = new Set(['help', 'version', 'json', 'html-only', 'force'])
+  const CACHE_BOOLEAN = new Set(['help', 'version', 'json', 'html-only', 'force', 'dry-run'])
   const CACHE_VALUE = new Set(['cache-dir', 'html-keep'])
   for (let i = first; i < argv.length; i++) {
     const token = argv[i]
@@ -247,12 +248,13 @@ if (cacheCommand) {
   }
   if (action === 'prune') {
     const keep = requireInt('html-keep', arg('html-keep', '3'), 0, 1000)
-    const result = pruneHtmlGenerations(dir, { keep })
+    const dryRun = argv.includes('--dry-run')
+    const result = pruneHtmlGenerations(dir, { keep, dryRun })
     if (result.removed === 0) {
       console.log(`[vitepress-fast] no HTML generations to prune (keeping ${keep})`)
     } else {
       console.log(
-        `[vitepress-fast] pruned ${result.removed} HTML generation${
+        `[vitepress-fast] ${dryRun ? 'would prune' : 'pruned'} ${result.removed} HTML generation${
           result.removed === 1 ? '' : 's'
         } (${result.files} file${result.files === 1 ? '' : 's'}, ${formatBytes(result.bytes)}); kept the newest ${keep}`
       )
