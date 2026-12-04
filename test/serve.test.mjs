@@ -82,6 +82,10 @@ test('supports closed and suffix byte ranges', async () => {
 
     const bad = await fetch(`${base}/assets/a.txt`, { headers: { range: 'bytes=99-' } })
     assert.equal(bad.status, 416)
+
+    const empty = await fetch(`${base}/assets/a.txt`, { headers: { range: 'bytes=-' } })
+    assert.equal(empty.status, 416)
+    assert.equal(empty.headers.get('content-range'), 'bytes */10')
   })
 })
 

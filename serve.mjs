@@ -102,6 +102,12 @@ export function createServer(root, options = {}) {
     let code = status
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '')
     if (status === 200 && range) {
+      if (range[1] === '' && range[2] === '') {
+        // `bytes=-` has no first or last byte; do not treat Number('') as 0
+        // and answer with a one-byte 206.
+        res.writeHead(416, { 'content-range': `bytes */${size}` }).end()
+        return
+      }
       if (range[1] === '' && range[2] !== '') {
         // Suffix range: the last N bytes.
         start = Math.max(0, size - Number(range[2]))
