@@ -87,6 +87,14 @@ test('anchor checking keeps encoded question and hash characters in fragments', 
   assert.equal(result.anchorsBroken, 0)
 })
 
+test('anchor checking ignores fragments on non-HTML files', () => {
+  const root = site('<a href="/guide/file.pdf#page=2">pdf</a>')
+  fs.writeFileSync(path.join(root, 'guide', 'file.pdf'), '%PDF')
+  const result = checkLinks(root, { checkAnchors: true })
+  assert.equal(result.anchorsBroken, 0)
+  assert.equal(result.broken.length, 0)
+})
+
 test('anchor checking decodes URL-encoded and HTML-escaped ids', () => {
   const root = site('<a href="/guide/one.html#hello%20world">space</a><a href="/guide/one.html#a&amp;b">amp</a>')
   fs.writeFileSync(
