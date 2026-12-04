@@ -169,18 +169,35 @@ if (!indexFile) {
   log('search index: generating for the whole site...')
   await runSearchPrecompute(indexFile)
   if (limit === 0) {
+    const indexTmp = `${packagedIndex}.${process.pid}.tmp`
     try {
       fs.mkdirSync(buildCacheDir, { recursive: true })
-      fs.copyFileSync(indexFile, packagedIndex)
-      fs.writeFileSync(
-        packagedMeta,
-        JSON.stringify({
-          fingerprint: await searchSourceFingerprint(cfg),
-          vitepress: vp.version,
-          generatedAt: new Date().toISOString()
-        })
-      )
-    } catch {}
+      // Copy-then-rename so an interrupted build cannot leave a truncated
+      // index that the next run would parse as a valid cache.
+      fs.copyFileSync(indexFile, indexTmp)
+      fs.renameSync(indexTmp, packagedIndex)
+      const metaTmp = `${packagedMeta}.${process.pid}.tmp`
+      try {
+        fs.writeFileSync(
+          metaTmp,
+          JSON.stringify({
+            fingerprint: await searchSourceFingerprint(cfg),
+            vitepress: vp.version,
+            generatedAt: new Date().toISOString()
+          })
+        )
+        fs.renameSync(metaTmp, packagedMeta)
+      } catch (err) {
+        try {
+          fs.rmSync(metaTmp, { force: true })
+        } catch {}
+        throw err
+      }
+    } catch {
+      try {
+        fs.rmSync(indexTmp, { force: true })
+      } catch {}
+    }
   }
 }
 cfg.__vpFastSearchIndex = JSON.parse(fs.readFileSync(indexFile, 'utf8'))
