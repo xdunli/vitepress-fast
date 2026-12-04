@@ -117,7 +117,7 @@ Serve
 Cache
   vitepress-fast cache info [--json] [--cache-dir <dir>]
   vitepress-fast cache clean [--html-only] [--force] [--cache-dir <dir>]
-  vitepress-fast cache prune [--html-keep <n>] [--dry-run] [--force] [--cache-dir <dir>]
+  vitepress-fast cache prune [--html-keep <n>] [--current-fp <hash>] [--dry-run] [--force] [--cache-dir <dir>]
 
 Environment
   VITEPRESS_FAST_WORKERS        worker count when --workers is absent
@@ -152,13 +152,14 @@ function printCacheHelp() {
 Usage
   vitepress-fast cache info  [--cache-dir <dir>] [--json]
   vitepress-fast cache clean [--cache-dir <dir>] [--html-only] [--force]
-  vitepress-fast cache prune [--cache-dir <dir>] [--html-keep 3] [--dry-run] [--force]
+  vitepress-fast cache prune [--cache-dir <dir>] [--html-keep 3] [--current-fp <hash>] [--dry-run] [--force]
 
 The default cache directory is node_modules/.cache/vitepress-fast.
 cache prune keeps the newest HTML generations and leaves other cache files
 alone; --html-keep 0 removes every HTML generation, and --dry-run only reports
-what would be removed. A directory with non-cache entries is refused unless
---force is passed.
+what would be removed. --current-fp protects the generation for one HTML cache
+fingerprint (or its 16-character directory prefix) from removal. A directory
+with non-cache entries is refused unless --force is passed.
 `)
 }
 
@@ -228,7 +229,7 @@ if (cacheCommand) {
     process.exit(1)
   }
   const CACHE_BOOLEAN = new Set(['help', 'version', 'json', 'html-only', 'force', 'dry-run'])
-  const CACHE_VALUE = new Set(['cache-dir', 'html-keep'])
+  const CACHE_VALUE = new Set(['cache-dir', 'html-keep', 'current-fp'])
   for (let i = first; i < argv.length; i++) {
     const token = argv[i]
     if (token === '-h' || token === '-v') continue
@@ -280,7 +281,11 @@ if (cacheCommand) {
       )
       process.exit(1)
     }
-    const result = pruneHtmlGenerations(dir, { keep, dryRun })
+    const result = pruneHtmlGenerations(dir, {
+      keep,
+      dryRun,
+      currentFp: arg('current-fp', '')
+    })
     if (result.removed === 0) {
       console.log(`[vitepress-fast] no HTML generations to prune (keeping ${keep})`)
     } else {
