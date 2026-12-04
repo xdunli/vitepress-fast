@@ -152,12 +152,13 @@ function printCacheHelp() {
 Usage
   vitepress-fast cache info  [--cache-dir <dir>] [--json]
   vitepress-fast cache clean [--cache-dir <dir>] [--html-only] [--force]
-  vitepress-fast cache prune [--cache-dir <dir>] [--html-keep 3] [--dry-run]
+  vitepress-fast cache prune [--cache-dir <dir>] [--html-keep 3] [--dry-run] [--force]
 
 The default cache directory is node_modules/.cache/vitepress-fast.
 cache prune keeps the newest HTML generations and leaves other cache files
 alone; --html-keep 0 removes every HTML generation, and --dry-run only reports
-what would be removed.
+what would be removed. A directory with non-cache entries is refused unless
+--force is passed.
 `)
 }
 
