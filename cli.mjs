@@ -285,16 +285,6 @@ if (cacheCommand) {
     process.exit(0)
   }
   if (action === 'clean') {
-    const stats = inspectCache(dir)
-    const unknown = Object.keys(stats.groups).filter((name) => !isKnownCacheEntry(name))
-    if (!argv.includes('--html-only') && stats.files > 0 && unknown.length > 0 && !argv.includes('--force')) {
-      console.error(
-        `[vitepress-fast] refusing to clean ${dir}: it contains non-cache entries (${unknown
-          .slice(0, 3)
-          .join(', ')}); pass --force if this really is a cache directory`
-      )
-      process.exit(1)
-    }
     let result
     try {
       result = cleanCache(dir, {
