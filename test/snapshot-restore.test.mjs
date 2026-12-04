@@ -52,3 +52,15 @@ test('snapshot restore rewrites build time without touching the snapshot', async
     'restore must not rewrite the snapshot through the hard link'
   )
 })
+
+test('saveSnapshot refuses to overwrite a non-snapshot directory', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-snapshot-guard-'))
+  const dist = path.join(root, 'dist')
+  const snapshot = path.join(root, 'snapshot')
+  fs.mkdirSync(dist, { recursive: true })
+  fs.writeFileSync(path.join(dist, 'index.html'), '<html></html>')
+  fs.mkdirSync(snapshot, { recursive: true })
+  fs.writeFileSync(path.join(snapshot, 'important.txt'), 'keep me')
+  assert.throws(() => saveSnapshot(snapshot, dist, 'fp', 'now'), /not a vitepress-fast snapshot/)
+  assert.equal(fs.readFileSync(path.join(snapshot, 'important.txt'), 'utf8'), 'keep me')
+})
