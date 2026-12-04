@@ -160,7 +160,11 @@ async function collectDocs(pages) {
     })
   )
   const docs = []
-  for (const { page, raw, file } of raws) {
+  for (const entry of raws) {
+    // A configured page can be missing (stale generated page list); skip it
+    // instead of destructuring null and aborting the whole index build.
+    if (!entry) continue
+    const { page, raw, file } = entry
     if (!raw) continue
     const locale = localeFor(page)
     const env = {
@@ -207,13 +211,20 @@ for (const doc of docs) {
   index.add({ id: doc.id, text: doc.text, title: doc.title, titles: doc.titles })
 }
 
-const out = {}
+const out = Object.create(null)
 for (const [locale, index] of indexes) out[locale] = JSON.stringify(index)
 fs.mkdirSync(path.dirname(outFile), { recursive: true })
 // Write-then-rename: shard workers poll for this file while it is generated.
 const tmpFile = `${outFile}.${process.pid}.tmp`
-fs.writeFileSync(tmpFile, JSON.stringify(out))
-fs.renameSync(tmpFile, outFile)
+try {
+  fs.writeFileSync(tmpFile, JSON.stringify(out))
+  fs.renameSync(tmpFile, outFile)
+} catch (err) {
+  try {
+    fs.rmSync(tmpFile, { force: true })
+  } catch {}
+  throw err
+}
 console.log(
   `[search-precompute] vitepress=${vp.version} locales=${Object.keys(out).join(',')} bytes=${fs.statSync(outFile).size} render=${renderTime.toFixed(2)}s index=${((Date.now() - tIndex) / 1000).toFixed(2)}s time=${((Date.now() - t0) / 1000).toFixed(2)}s`
 )
