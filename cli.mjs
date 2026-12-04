@@ -568,7 +568,7 @@ async function writeReport(ok, mode) {
     node: process.version,
     cacheDir,
     cache,
-    htmlCache: argv.includes('--html-cache') && !usesRolldown(),
+    htmlCache: argv.includes('--html-cache') && !usesRolldown() && !argv.includes('--no-fast'),
     htmlCacheActive: lastHtmlCacheActive ?? undefined,
     htmlCacheStats: lastHtmlStats
       ? {
