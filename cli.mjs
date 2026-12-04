@@ -487,6 +487,7 @@ const snapshotExtra = [
   `treeshake=${!argv.includes('--no-treeshake')}`,
   `noFast=${argv.includes('--no-fast')}`,
   `noParallel=${argv.includes('--no-parallel')}`,
+  `noMerge=${argv.includes('--no-merge')}`,
   searchIndexTag(),
   `mode=${
     argv.includes('--no-shard')
