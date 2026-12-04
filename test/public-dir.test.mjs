@@ -56,3 +56,14 @@ test('a stale destination file is replaced by a public directory', async () => {
   assert.equal(result.linked + result.copied, 1)
   assert.equal(fs.readFileSync(path.join(dest, 'nested', 'one.txt'), 'utf8'), 'one')
 })
+
+test('linkPublicDir refuses to write into the public tree itself', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-public-overlap-'))
+  const src = path.join(root, 'public')
+  fs.mkdirSync(src, { recursive: true })
+  fs.writeFileSync(path.join(src, 'robots.txt'), 'keep')
+
+  await assert.rejects(linkPublicDir(src, src), /overlapping output/)
+  await assert.rejects(linkPublicDir(src, path.join(src, 'dist')), /overlapping output/)
+  assert.equal(fs.readFileSync(path.join(src, 'robots.txt'), 'utf8'), 'keep')
+})

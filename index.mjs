@@ -195,6 +195,17 @@ function patchGitTimestamps(siteConfig) {
 
 export async function linkPublicDir(src, dest) {
   if (!fs.existsSync(src)) return { linked: 0, copied: 0 }
+  const srcAbs = path.resolve(src)
+  const destAbs = path.resolve(dest)
+  const inside = (parent, child) => {
+    const rel = path.relative(parent, child)
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+  }
+  // `--out-dir docs/public` used to walk the public tree, delete each source
+  // and then fail to link it. Refuse overlapping trees instead of losing data.
+  if (inside(srcAbs, destAbs) || inside(destAbs, srcAbs)) {
+    throw new Error(`refusing to link public files into an overlapping output: ${dest}`)
+  }
   let linked = 0
   let copied = 0
   // Walk synchronously (readdir is cheap), then link in parallel: on a
