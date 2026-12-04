@@ -284,7 +284,7 @@ vitepress-fast cache clean                # drop the whole vitepress-fast cache
 
 All three commands accept `--cache-dir <dir>`; `cache info` exits 0 even when the directory does not exist yet. `cache clean` refuses a directory that contains non-cache files unless you add `--force`, so a mistyped cache path cannot delete a project folder; `--html-only` only touches `html/`, so unrelated files do not block it. `cache prune` uses the file modification times to keep the newest generations and leaves transform, Shiki and search-index caches untouched; `--html-keep 0` removes every HTML generation, while `--dry-run` previews the deletions without touching the disk.
 
-Every build with `--html-cache` logs `hit`/`miss`/`saved` counts, aggregated across render workers on the parallel paths. `--report <file>` also records them as `htmlCacheStats: {hits, misses, saves}`, so CI can track cache effectiveness without parsing logs.
+Every build with `--html-cache` logs `hit`/`miss`/`saved` counts, aggregated across render workers on the parallel paths. `--report <file>` also records them as `htmlCacheStats: {hits, misses, saves, hitRate}`, so CI can track cache effectiveness without parsing logs.
 
 ## Transform cache
 

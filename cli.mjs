@@ -534,7 +534,16 @@ async function writeReport(ok, mode) {
       ? {
           hits: lastHtmlStats.hits,
           misses: lastHtmlStats.misses,
-          saves: lastHtmlStats.saves
+          saves: lastHtmlStats.saves,
+          hitRate:
+            lastHtmlStats.hits + lastHtmlStats.misses > 0
+              ? Number(
+                  (
+                    lastHtmlStats.hits /
+                    (lastHtmlStats.hits + lastHtmlStats.misses)
+                  ).toFixed(4)
+                )
+              : 0
         }
       : undefined,
     htmlCacheDir: path.join(cacheDir, 'html'),

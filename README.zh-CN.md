@@ -282,7 +282,7 @@ vitepress-fast cache clean                # 清空整个 vitepress-fast 缓存
 
 三个命令都支持 `--cache-dir <dir>`；目录还不存在时 `cache info` 也会正常退出（退出码 0）。`cache clean` 发现目录里有非缓存文件会拒绝删除，除非显式加 `--force`，避免手误写错缓存路径删掉项目目录；`--html-only` 只动 `html/`，其他文件不会阻止清理。`cache prune` 按文件修改时间保留最新的若干代，转换、Shiki 和搜索索引缓存不受影响；`--html-keep 0` 会清掉全部 HTML 代次，`--dry-run` 只预览、不写盘。
 
-每次带 `--html-cache` 的构建都会打印 `hit`/`miss`/`saved` 计数，并行路径会汇总各渲染 worker；`--report <file>` 还会把它们写成 `htmlCacheStats: {hits, misses, saves}`，CI 不用解析日志就能跟踪缓存命中效果。
+每次带 `--html-cache` 的构建都会打印 `hit`/`miss`/`saved` 计数，并行路径会汇总各渲染 worker；`--report <file>` 还会把它们写成 `htmlCacheStats: {hits, misses, saves, hitRate}`，CI 不用解析日志就能跟踪缓存命中效果。
 
 ## 转换缓存
 
