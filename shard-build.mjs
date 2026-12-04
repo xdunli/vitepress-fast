@@ -438,17 +438,18 @@ async function mergeShikiCacheParts(dirs) {
     log('shiki cache: no worker cache parts found')
     return
   }
-  fs.mkdirSync(path.dirname(target), { recursive: true })
   const payload = zlib.gzipSync(Buffer.from(JSON.stringify({ salt, entries: merged })), { level: 9 })
   const tmp = `${target}.${process.pid}.tmp`
   try {
+    fs.mkdirSync(path.dirname(target), { recursive: true })
     fs.writeFileSync(tmp, payload)
     fs.renameSync(tmp, target)
   } catch (err) {
     try {
       fs.rmSync(tmp, { force: true })
     } catch {}
-    throw err
+    log('shiki cache: write failed (build result is still valid):', err?.message || err)
+    return
   }
   log(
     `shiki cache: ${Object.keys(merged).length} blocks from ${parts} parts -> ${(
