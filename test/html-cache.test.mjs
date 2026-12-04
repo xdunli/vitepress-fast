@@ -208,6 +208,24 @@ test('a Map usedIcons collector also receives restored icons', () => {
   assert.equal(usedIcons.has('github'), true)
 })
 
+test('a cache hit refreshes the inline page hash map', () => {
+  const { root, outDir, config } = fixture()
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), 'e'.repeat(64))
+  fs.writeFileSync(
+    path.join(outDir, 'page.html'),
+    '<html><head><script>window.__VP_HASH_MAP__=JSON.parse("{\\"old.md\\":\\"aaaa\\"}")</script></head><body></body></html>'
+  )
+  cache.save('page.md', config)
+  fs.rmSync(path.join(outDir, 'page.html'))
+
+  const pageToHashMap = { 'old.md': 'aaaa', 'new.md': 'bbbb' }
+  assert.equal(cache.apply('page.md', config, { pageToHashMap }), true)
+  const html = fs.readFileSync(path.join(outDir, 'page.html'), 'utf8')
+  const match = /window\.__VP_HASH_MAP__=JSON\.parse\(("(?:\\.|[^"\\])*")\)/.exec(html)
+  assert.ok(match)
+  assert.deepEqual(JSON.parse(JSON.parse(match[1])), pageToHashMap)
+})
+
 test('rejects an invalid cache fingerprint before creating its directory', () => {
   const { root, config } = fixture()
   const cacheDir = path.join(root, 'cache')
