@@ -651,7 +651,7 @@ export function vitepressFast(options = {}) {
         )
       : state.cache.entries
     const result = saveTransformCache(state.file, state.fingerprint, toSave, opts.cacheMaxEntries)
-    if (result) {
+    if (result && opts.cacheDelta) {
       // Marker for the parent: only dirty parts need to be merged.
       try {
         fs.writeFileSync(`${state.file}.dirty`, '1')
