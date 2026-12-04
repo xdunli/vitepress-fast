@@ -34,7 +34,7 @@ export function mergeShardPartial(shardDir, state, shardIndex) {
   const dirs = new Set()
   for (const { abs, rel } of walk(src)) {
     if (rel === 'hashmap.json') continue
-    if (rel === '404.html' && shardIndex > 0) {
+    if (rel === '404.html' && state.seen.has(rel)) {
       state.skipped++
       continue
     }
@@ -90,8 +90,15 @@ function mergeSitemaps(shardDirs, finalOut, log) {
   if (head === null) return
   const merged = head + [...entries.values()].join('\n  ') + tail
   const tmp = `${target}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, merged)
-  fs.renameSync(tmp, target)
+  try {
+    fs.writeFileSync(tmp, merged)
+    fs.renameSync(tmp, target)
+  } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true })
+    } catch {}
+    throw err
+  }
   log(`sitemap: merged ${entries.size} URLs from ${shardDirs.length} shards`)
 }
 

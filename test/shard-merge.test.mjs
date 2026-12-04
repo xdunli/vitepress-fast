@@ -66,3 +66,19 @@ test('a __proto__ page key stays an own hash-map key', async () => {
   assert.equal(data['__proto__'], 'evil')
   assert.equal({}.evil, undefined)
 })
+
+test('a 404 from a later shard is kept when the first shard has none', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-merge-404-'))
+  const shards = [0, 1].map((i) => {
+    const dir = path.join(root, `s${i}`)
+    fs.mkdirSync(path.join(dir, 'dist', 'assets'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'dist', 'index.html'), page(`page-${i}`))
+    fs.writeFileSync(path.join(dir, 'dist', 'hashmap.json'), '{}')
+    if (i === 1) fs.writeFileSync(path.join(dir, 'dist', '404.html'), page('not-found'))
+    return dir
+  })
+
+  const out = path.join(root, 'out')
+  await mergeShards(shards, out, () => {})
+  assert.equal(fs.readFileSync(path.join(out, '404.html'), 'utf8').includes('not-found'), true)
+})
