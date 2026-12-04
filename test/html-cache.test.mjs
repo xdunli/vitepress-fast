@@ -71,6 +71,39 @@ test('cache hit rewrites build-specific URLs and restores social icons', () => {
   assert.doesNotMatch(out, /\n[ \t]*\n[ \t]*\n/)
 })
 
+test('cache hit rewrites URLs under a custom assetsDir', () => {
+  const { root, srcDir, outDir, config } = fixture()
+  config.assetsDir = 'static'
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), '8'.repeat(64))
+  fs.writeFileSync(
+    path.join(outDir, 'page.html'),
+    `<html><head>
+<script type="module" src="/old/static/app.OLD.js"></script>
+<link rel="preload stylesheet" href="/old/static/style.OLD.css" as="style">
+<link rel="modulepreload" href="/old/static/chunks/old.js">
+</head><body></body></html>`
+  )
+  cache.save('page.md', config)
+  const pageChunk = {
+    type: 'chunk',
+    fileName: 'static/page.NEW.js',
+    facadeModuleId: path.join(srcDir, 'page.md'),
+    imports: []
+  }
+  const ctx = {
+    result: { output: [pageChunk] },
+    appChunk: { fileName: 'static/app.NEW.js', imports: ['static/chunks/theme.NEW.js'] },
+    cssChunk: { fileName: 'static/style.NEW.css' }
+  }
+  fs.rmSync(path.join(outDir, 'page.html'))
+  assert.equal(cache.apply('page.md', config, ctx), true)
+  const out = fs.readFileSync(path.join(outDir, 'page.html'), 'utf8')
+  assert.match(out, /\/docs\/static\/app\.NEW\.js/)
+  assert.match(out, /\/docs\/static\/style\.NEW\.css/)
+  assert.match(out, /\/docs\/static\/chunks\/theme\.NEW\.js/)
+  assert.match(out, /\/docs\/static\/page\.NEW\.lean\.js/)
+})
+
 test('cache misses when page source changes and for unknown pages', () => {
   const { root, outDir, config } = fixture()
   const cache = makeHtmlCache(config, path.join(root, 'cache'), 'e'.repeat(64))
