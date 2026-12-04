@@ -261,6 +261,16 @@ if (cacheCommand) {
   if (action === 'prune') {
     const keep = requireInt('html-keep', arg('html-keep', '3'), 0, 1000)
     const dryRun = argv.includes('--dry-run')
+    const stats = inspectCache(dir)
+    const unknown = Object.keys(stats.groups).filter((name) => !isKnownCacheEntry(name))
+    if (stats.files > 0 && unknown.length > 0 && !argv.includes('--force')) {
+      console.error(
+        `[vitepress-fast] refusing to prune ${dir}: it contains non-cache entries (${unknown
+          .slice(0, 3)
+          .join(', ')}); pass --force if this really is a cache directory`
+      )
+      process.exit(1)
+    }
     const result = pruneHtmlGenerations(dir, { keep, dryRun })
     if (result.removed === 0) {
       console.log(`[vitepress-fast] no HTML generations to prune (keeping ${keep})`)

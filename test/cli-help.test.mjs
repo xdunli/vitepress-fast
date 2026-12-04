@@ -128,6 +128,21 @@ test('cache prune keeps the requested HTML generations', async () => {
   assert.equal(fs.existsSync(path.join(root, 'html', 'new')), true)
 })
 
+test('cache prune refuses a directory that contains non-cache entries', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-prune-guard-'))
+  fs.mkdirSync(path.join(root, 'html', 'old'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'html', 'old', 'a.html'), 'old')
+  fs.writeFileSync(path.join(root, 'keep.txt'), 'keep')
+  const refused = await run(['cache', 'prune', '--cache-dir', root, '--html-keep', '0'])
+  assert.equal(refused.code, 1)
+  assert.match(refused.stderr, /refusing to prune/)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'old')), true)
+  const forced = await run(['cache', 'prune', '--cache-dir', root, '--html-keep', '0', '--force'])
+  assert.equal(forced.code, 0)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'old')), false)
+  assert.equal(fs.existsSync(path.join(root, 'keep.txt')), true)
+})
+
 test('cache prune --dry-run reports without deleting', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-prune-dry-'))
   fs.mkdirSync(path.join(root, 'html', 'old'), { recursive: true })
