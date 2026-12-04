@@ -82,8 +82,19 @@ test('saveSnapshot refuses a snapshot path that overlaps the output', () => {
   assert.throws(() => saveSnapshot(snapshot, out, 'fp', 'now'), /inside its own output/)
 })
 
-test('restoreSnapshot refuses an output that would delete the snapshot', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-restore-overlap-'))
+test('saveSnapshot refuses to write while another build holds the lock', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-snapshot-lock-'))
+  const dist = path.join(root, 'dist')
+  const snapshot = path.join(root, 'snapshot')
+  fs.mkdirSync(dist, { recursive: true })
+  fs.writeFileSync(path.join(dist, 'index.html'), '<footer>Build Time now</footer>')
+  fs.writeFileSync(`${snapshot}.lock`, 'held')
+  assert.throws(() => saveSnapshot(snapshot, dist, 'fp', 'now'), /locked by another build/)
+  assert.equal(fs.existsSync(snapshot), false)
+  assert.equal(fs.existsSync(`${snapshot}.lock`), true)
+})
+
+test('restoreSnapshot refuses an output that would delete the snapshot', async () => {  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-restore-overlap-'))
   const dist = path.join(root, 'dist')
   const snapshot = path.join(root, 'snapshot')
   fs.mkdirSync(dist, { recursive: true })
