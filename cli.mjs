@@ -890,17 +890,18 @@ try {
         siteConfig.ignoreDeadLinks = true
       }
       if (htmlCache) siteConfig.__vpFastHtmlCache = htmlCache
-      if (!noFast)
-        applyToSiteConfig(siteConfig, {
-          profile: argv.includes('--profile'),
-          fast: true,
-          highlight,
-          saveShikiCache: argv.includes('--save-shiki-cache'),
-          cacheTransforms: !argv.includes('--no-cache-transforms'),
-          cacheMaxEntries,
-          treeshake,
-          concurrency: buildConcurrency
-        })
+      // Keep highlight/treeshake/concurrency options effective under
+      // --no-fast; `fast: false` only turns off the optimization patches.
+      applyToSiteConfig(siteConfig, {
+        profile: argv.includes('--profile'),
+        fast: !noFast,
+        highlight,
+        saveShikiCache: argv.includes('--save-shiki-cache'),
+        cacheTransforms: !noFast && !argv.includes('--no-cache-transforms'),
+        cacheMaxEntries,
+        treeshake,
+        concurrency: buildConcurrency
+      })
     }
   })
 

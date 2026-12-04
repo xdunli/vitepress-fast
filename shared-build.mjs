@@ -205,18 +205,19 @@ cfg.__vpFastSearchIndex = JSON.parse(fs.readFileSync(indexFile, 'utf8'))
 // ── apply build options before the single bundle ───────────────────────────
 const { applyToSiteConfig } = await import('./index.mjs')
 if (saveShikiCache) process.env.VITEPRESS_FAST_SHIKI_CACHE_OUT = shikiCacheFile
-if (!noFast) {
-  applyToSiteConfig(cfg, {
-    highlight: noHighlight ? 'none' : hljs ? 'hljs' : 'shiki',
-    saveShikiCache,
-    profile,
-    ...(cacheTransforms === undefined ? {} : { cacheTransforms }),
-    ...(noTreeshake ? { treeshake: false } : {}),
-    ...(concurrency > 0 ? { concurrency } : {})
-  })
-} else {
-  log('--no-fast: skipping plugin build hooks')
-}
+// Register the plugin even under --no-fast so explicit output choices
+// (highlight mode, treeshake, concurrency) are still honored; `fast: false`
+// disables the optimization patches.
+applyToSiteConfig(cfg, {
+  fast: !noFast,
+  highlight: noHighlight ? 'none' : hljs ? 'hljs' : 'shiki',
+  saveShikiCache: noFast ? false : saveShikiCache,
+  profile,
+  ...(cacheTransforms === undefined || noFast ? {} : { cacheTransforms }),
+  ...(noTreeshake ? { treeshake: false } : {}),
+  ...(concurrency > 0 ? { concurrency } : {})
+})
+if (noFast) log('--no-fast: optimization patches disabled')
 
 const internals = await loadInternalFns(cwd)
 if (!internals.bundle || !internals.renderPage) {
