@@ -52,6 +52,18 @@ test('public assets do not invalidate rendered HTML', async () => {
   assert.equal(await computeHtmlFingerprint(args), first)
 })
 
+test('local components outside .vitepress invalidate rendered HTML', async () => {
+  const { root, cfg } = fixture()
+  fs.mkdirSync(path.join(root, 'docs', 'components'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'docs', 'components', 'Widget.vue'), '<template>one</template>')
+  const pluginRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-plugin-'))
+  fs.writeFileSync(path.join(pluginRoot, 'package.json'), '{"version":"0.3.0"}')
+  const args = { cwd: root, pluginRoot, cfg, vp, highlight: 'shiki', treeshake: true }
+  const first = await computeHtmlFingerprint(args)
+  fs.writeFileSync(path.join(root, 'docs', 'components', 'Widget.vue'), '<template>two</template>')
+  assert.notEqual(await computeHtmlFingerprint(args), first)
+})
+
 test('highlight mode and output-affecting config invalidate the fingerprint', async () => {
   const { root, cfg } = fixture()
   const pluginRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-plugin-'))
