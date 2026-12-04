@@ -82,6 +82,15 @@ test('snapshot restore rewrites build time without touching the snapshot', async
   )
 })
 
+test('snapshot save and restore refuse a filesystem root', async () => {
+  const root = path.parse(process.cwd()).root
+  assert.throws(() => saveSnapshot(root, path.join(os.tmpdir(), 'dist'), 'x', 'now'), /filesystem root/)
+  await assert.rejects(
+    restoreSnapshot(path.join(os.tmpdir(), 'missing-snapshot'), root, 'now'),
+    /filesystem root/
+  )
+})
+
 test('saveSnapshot refuses to overwrite a non-snapshot directory', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-snapshot-guard-'))
   const dist = path.join(root, 'dist')
