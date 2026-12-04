@@ -127,6 +127,28 @@ test('saving a new revision evicts the older cache entry for the page', () => {
   assert.match(fs.readFileSync(path.join(outDir, 'page.html'), 'utf8'), /v2/)
 })
 
+test('a cache hit removes stale revisions for the same page', () => {
+  const { root, outDir, config } = fixture()
+  const cacheRoot = path.join(root, 'cache', '9'.repeat(16))
+  const cache = makeHtmlCache(config, path.join(root, 'cache'), '9'.repeat(64))
+  fs.writeFileSync(path.join(outDir, 'page.html'), '<html><body>v1</body></html>')
+  cache.save('page.md', config)
+  const current = fs.readdirSync(cacheRoot).find((name) => name.endsWith('.html'))
+  fs.copyFileSync(
+    path.join(cacheRoot, current),
+    path.join(cacheRoot, current.replace(/\.[a-f0-9]{16}\.html$/, '.0000000000000000.html'))
+  )
+  fs.rmSync(path.join(outDir, 'page.html'))
+  // A fresh process starts with no filename index, so the hit path must
+  // discover and evict the stale revision itself.
+  const nextBuild = makeHtmlCache(config, path.join(root, 'cache'), '9'.repeat(64))
+  assert.equal(nextBuild.apply('page.md', config, {}), true)
+  assert.deepEqual(
+    fs.readdirSync(cacheRoot).filter((name) => name.endsWith('.html')),
+    [current]
+  )
+})
+
 test('a truncated cache entry is discarded instead of served', () => {
   const { root, outDir, config } = fixture()
   const cacheRoot = path.join(root, 'cache', 'd'.repeat(16))
