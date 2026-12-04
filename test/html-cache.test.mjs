@@ -5,8 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { makeHtmlCache } from '../lib/html-cache.mjs'
 
-function fixture() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-html-cache-'))
+function fixture() {  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-html-cache-'))
   const srcDir = path.join(root, 'docs')
   const outDir = path.join(root, 'dist')
   fs.mkdirSync(srcDir, { recursive: true })
@@ -207,4 +206,12 @@ test('a Map usedIcons collector also receives restored icons', () => {
   const usedIcons = new Map()
   assert.equal(cache.apply('page.md', config, { usedIcons }), true)
   assert.equal(usedIcons.has('github'), true)
+})
+
+test('rejects an invalid cache fingerprint before creating its directory', () => {
+  const { root, config } = fixture()
+  const cacheDir = path.join(root, 'cache')
+  assert.throws(() => makeHtmlCache(config, cacheDir, ''), /invalid HTML cache fingerprint/)
+  assert.throws(() => makeHtmlCache(config, cacheDir, '../escape'), /invalid HTML cache fingerprint/)
+  assert.equal(fs.existsSync(cacheDir), false)
 })
