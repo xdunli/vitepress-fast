@@ -61,6 +61,29 @@ test('pruneHtmlGenerations always protects the current generation', () => {
   assert.equal(fs.existsSync(path.join(root, 'html', 'fp2')), false)
 })
 
+test('pruneHtmlGenerations protects a current generation passed as a full fingerprint', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-cache-info-'))
+  const current = '0123456789abcdef'
+  fs.mkdirSync(path.join(root, 'html', current), { recursive: true })
+  fs.writeFileSync(path.join(root, 'html', current, 'current.html'), 'new')
+  fs.mkdirSync(path.join(root, 'html', 'older'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'html', 'older', 'old.html'), 'old')
+  const old = new Date('2020-01-01T00:00:00Z')
+  const recent = new Date('2020-01-02T00:00:00Z')
+  fs.utimesSync(path.join(root, 'html', current, 'current.html'), old, old)
+  fs.utimesSync(path.join(root, 'html', 'older', 'old.html'), recent, recent)
+
+  // Automatic pruning gets the full 64-character fingerprint, while the
+  // cache directory is named after its first 16 characters.
+  const result = pruneHtmlGenerations(root, {
+    keep: 1,
+    currentFp: `${current}${'a'.repeat(48)}`
+  })
+  assert.equal(result.removed, 1)
+  assert.equal(fs.existsSync(path.join(root, 'html', current)), true)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'older')), false)
+})
+
 test('pruneHtmlGenerations with keep 0 removes every HTML generation', () => {
   const root = fixture()
   const result = pruneHtmlGenerations(root, { keep: 0 })
