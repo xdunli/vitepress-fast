@@ -25,6 +25,13 @@ test('rewriteInlineHashMap leaves pages without a map alone', () => {
   assert.equal(rewriteInlineHashMap('<html></html>', '{}'), null)
 })
 
+test('rewriteInlineHashMap does not treat page keys as replace patterns', () => {
+  const hashmap = JSON.stringify({ 'a$&b.md': '1', "c$'d.md": '2', 'e$`f.md': '3' })
+  const out = rewriteInlineHashMap(page('x'), hashmap)
+  assert.ok(out)
+  assert.deepEqual(literalMap(out), JSON.parse(hashmap))
+})
+
 test('mergeShards unions the hash map into every page', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-merge-'))
   const shards = [0, 1].map((i) => {

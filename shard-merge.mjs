@@ -115,7 +115,7 @@ export function rewriteInlineHashMap(html, hashmapJson) {
   if (typeof html !== 'string' || !html.includes('__VP_HASH_MAP__')) return null
   const next = html.replace(
     INLINE_HASH_MAP_RE,
-    `window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(hashmapJson)})`
+    () => `window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(hashmapJson)})`
   )
   return next === html ? null : next
 }
@@ -157,7 +157,7 @@ export async function finalizeMerge(shardDirs, state, log = console.log) {
       if (!re.test(template)) throw new Error('metadata chunk has no __VP_HASH_MAP__')
       const merged = template.replace(
         re,
-        `window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(JSON.stringify(hashmap))})`
+        () => `window.__VP_HASH_MAP__=JSON.parse(${JSON.stringify(JSON.stringify(hashmap))})`
       )
       for (const rel of state.metadataFiles) {
         fs.writeFileSync(path.join(state.finalOut, rel), merged)
