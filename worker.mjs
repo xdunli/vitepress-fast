@@ -75,7 +75,7 @@ const cacheTransforms = argv.includes('--cache-transforms')
 const profile = argv.includes('--profile')
 const treeshake = argv.includes('--no-treeshake') ? false : undefined
 const concurrency = Number(arg('concurrency', '0')) || 0
-const fast = argv.includes('--fast')
+const fast = !noFast
 
 fs.mkdirSync(shardRoot, { recursive: true })
 const outDir = path.join(shardRoot, 'dist')
