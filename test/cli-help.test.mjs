@@ -127,3 +127,13 @@ test('cache prune keeps the requested HTML generations', async () => {
   assert.equal(fs.existsSync(path.join(root, 'html', 'old')), false)
   assert.equal(fs.existsSync(path.join(root, 'html', 'new')), true)
 })
+
+test('cache prune --dry-run reports without deleting', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-prune-dry-'))
+  fs.mkdirSync(path.join(root, 'html', 'old'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'html', 'old', 'a.html'), 'old')
+  const r = await run(['cache', 'prune', '--cache-dir', root, '--html-keep', '0', '--dry-run'])
+  assert.equal(r.code, 0)
+  assert.match(r.stdout, /would prune 1 HTML generation/)
+  assert.equal(fs.existsSync(path.join(root, 'html', 'old')), true)
+})
