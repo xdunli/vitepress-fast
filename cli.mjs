@@ -340,6 +340,13 @@ if (cacheCommand) {
   if (generations.length > 6) {
     console.log(`  ... ${generations.length - 6} more HTML generation${generations.length - 6 === 1 ? '' : 's'}`)
   }
+  if (stats.unknownHtml?.length) {
+    console.log(
+      `  unknown html entries: ${stats.unknownHtml.slice(0, 3).join(', ')}${
+        stats.unknownHtml.length > 3 ? ` (+${stats.unknownHtml.length - 3})` : ''
+      }`
+    )
+  }
   const groups = Object.entries(stats.groups).sort((a, b) => b[1].bytes - a[1].bytes)
   for (const [name, value] of groups.slice(0, 12)) {
     console.log(

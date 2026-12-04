@@ -141,6 +141,7 @@ test('unknownHtmlEntries reports names that are not cache generations', () => {
   fs.mkdirSync(path.join(root, 'html', 'notes'))
   fs.writeFileSync(path.join(root, 'html', 'keep.txt'), 'keep')
   assert.deepEqual(unknownHtmlEntries(root).sort(), ['keep.txt', 'notes'])
+  assert.deepEqual(inspectCache(root).unknownHtml.sort(), ['keep.txt', 'notes'])
 })
 
 test('pruneHtmlGenerations can report a dry run without deleting', () => {
