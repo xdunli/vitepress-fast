@@ -40,6 +40,8 @@ test('cleanUrls accepts extensionless links', () => {
 test('base prefixes are stripped before resolving', () => {
   const root = site('<a href="/docs/guide/one.html">one</a>')
   assert.equal(checkLinks(root, { base: '/docs/' }).broken.length, 0)
+  assert.equal(checkLinks(root, { base: 'docs' }).broken.length, 0)
+  assert.equal(checkLinks(root, { base: 'docs/' }).broken.length, 0)
 })
 
 test('a bare base URL maps to the site root and duplicate slashes are normalized', () => {
