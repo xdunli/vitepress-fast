@@ -757,6 +757,8 @@ try {
   const treeshake = !argv.includes('--no-treeshake')
   if (argv.includes('--html-cache') && usesRolldown()) {
     log('html cache: disabled on VitePress 2 (Rolldown)')
+  } else if (argv.includes('--html-cache') && noFast) {
+    log('html cache: disabled by --no-fast')
   }
   const htmlCacheEnabled =
     argv.includes('--html-cache') && !usesRolldown() && !noFast

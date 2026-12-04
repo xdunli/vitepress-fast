@@ -4,6 +4,38 @@ All notable changes to this project will be documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.5.0] - 2026-12-04
+
+### Changes
+
+- fix: evict superseded HTML cache entries for changed pages
+- fix: report whether the HTML cache actually became active
+- fix: keep builds running when the HTML cache is unavailable
+- fix: make HTML fingerprint input order deterministic
+- fix: check single-quoted anchors in link validation
+- fix: narrow cache cleaning to known cache files
+- fix: refuse to prune a non-cache directory without --force
+- fix: do not report an inactive HTML cache as active
+- fix: treat build time replacement text literally
+- fix: avoid replacement-pattern expansion in cached HTML rewrites
+- fix: skip automatic pruning when the HTML cache did not run
+- docs: document cache prune --force
+- fix: only rewrite the footer when restoring snapshot build time
+- fix: detect build time only inside the footer
+- docs: list prune safety flags in the short help
+- fix: evict stale HTML revisions when a cache hit is served
+- fix: refuse unknown entries inside the HTML cache on clean
+- fix: treat only fingerprint-named directories as HTML generations
+- fix: pass one build time to every parallel HTML cache
+- test: use a fingerprint-shaped stale HTML generation
+- fix: rewrite HTML cache URLs for custom assets directories
+- fix: split link query and fragment before decoding
+- fix: avoid prototype pollution from cache entry names
+- fix: refuse unknown empty directories when cleaning the cache
+- fix: scope cached app and style URL rewrites to the assets directory
+- fix: make serve path containment work at filesystem roots
+- fix: normalize cached base URLs and complete preview MIME types
+
 ## [0.4.0] - 2026-12-04
 
 ### Changes
