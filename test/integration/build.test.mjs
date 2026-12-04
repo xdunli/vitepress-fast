@@ -121,3 +121,41 @@ test('the single-process path renders from its HTML cache on a second run', { ti
     'stale HTML generation should be pruned'
   )
 })
+
+test('a snapshot hit still honors --check-links', { timeout: 300000 }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-int-snapshot-'))
+  const snapshot = path.join(tmp, 'snapshot')
+  const out1 = path.join(tmp, 'dist1')
+  const out2 = path.join(tmp, 'dist2')
+  const report = path.join(tmp, 'report.json')
+  const base = [
+    '--root', fixture,
+    '--no-shard',
+    '--limit', '2',
+    '--no-cache-transforms',
+    '--snapshot',
+    '--snapshot-dir', snapshot
+  ]
+
+  const first = await run([...base, '--out-dir', out1])
+  assert.equal(first.code, 0, `snapshot build failed\n${first.stdout}\n${first.stderr}`)
+  const indexFile = path.join(out1, 'guide', 'advanced.html')
+  const html = fs.readFileSync(indexFile, 'utf8')
+  assert.ok(html.includes('</main>'), 'fixture page should have a main element')
+  fs.writeFileSync(indexFile, html.replace('</main>', '<a href="/missing-from-snapshot">broken</a></main>'))
+  const saved = await run([
+    '--root', fixture,
+    '--no-shard',
+    '--snapshot-dir', snapshot,
+    '--save-snapshot',
+    '--out-dir', out1
+  ])
+  assert.equal(saved.code, 0, `snapshot save failed\n${saved.stdout}\n${saved.stderr}`)
+
+  const hit = await run([...base, '--out-dir', out2, '--check-links', '--report', report])
+  assert.equal(hit.code, 1, `snapshot hit should fail link checking\n${hit.stdout}\n${hit.stderr}`)
+  const data = JSON.parse(fs.readFileSync(report, 'utf8'))
+  assert.equal(data.mode, 'snapshot')
+  assert.equal(data.ok, false)
+  assert.ok(data.links.broken >= 1)
+})
