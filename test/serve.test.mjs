@@ -125,6 +125,17 @@ test('base prefix is preserved on directory redirects', async () => {
   )
 })
 
+test('a base without a leading slash is normalized', async () => {
+  await withServer(
+    async (base) => {
+      const prefixed = await fetch(`${base}/docs/`)
+      assert.equal(prefixed.status, 200)
+      assert.equal(await prefixed.text(), 'hello world')
+    },
+    { base: 'docs/' }
+  )
+})
+
 test('non-GET/HEAD methods are rejected', async () => {
   await withServer(async (base) => {
     const res = await fetch(`${base}/`, { method: 'POST' })

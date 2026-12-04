@@ -56,7 +56,8 @@ const MIME = {
 
 export function createServer(root, options = {}) {
   const base = path.resolve(root)
-  const prefix = (options.base || '/').replace(/\/+$/, '')
+  const rawBase = String(options.base || '/').replace(/^\/+|\/+$/g, '')
+  const prefix = rawBase ? `/${rawBase}` : ''
 
   const send = (req, res, file, status = 200) => {
     let stat
