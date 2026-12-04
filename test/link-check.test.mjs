@@ -77,6 +77,16 @@ test('anchor checking validates cross-page and same-page fragments', () => {
   assert.equal(result.broken[0].fragment, 'nope')
 })
 
+test('anchor checking keeps encoded question and hash characters in fragments', () => {
+  const root = site('<a href="/guide/one.html#a%23b">hash</a>')
+  fs.writeFileSync(
+    path.join(root, 'guide', 'one.html'),
+    '<h2 id="a&#35;b">hash</h2><a href="../">up</a>'
+  )
+  const result = checkLinks(root, { checkAnchors: true })
+  assert.equal(result.anchorsBroken, 0)
+})
+
 test('anchor checking decodes URL-encoded and HTML-escaped ids', () => {
   const root = site('<a href="/guide/one.html#hello%20world">space</a><a href="/guide/one.html#a&amp;b">amp</a>')
   fs.writeFileSync(
