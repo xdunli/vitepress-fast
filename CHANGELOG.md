@@ -4,6 +4,38 @@ All notable changes to this project will be documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.7.0] - 2026-12-04
+
+### Changes
+
+- fix: keep shard hash maps safe from __proto__ keys
+- fix: keep the first 404 emitted by any shard
+- fix: remove transform cache temp files after a failed save
+- fix: treat shard cache dirty markers as known cache entries
+- fix: harden shard cache merges and temp writes
+- fix: write the shared search index atomically
+- fix: copy externalized page outputs from their own shard
+- fix: check unquoted href attributes
+- docs: clarify the treeshake option
+- fix: clean up Shiki cache temp files on write failure
+- fix: reject overlapping snapshot and output paths
+- fix: protect the snapshot from an overlapping restore output
+- fix: refuse to link public files into their own tree
+- fix: include --no-merge in the snapshot variant key
+- fix: report HTML cache as off under --no-fast
+- fix: keep dollar sequences in merged page hash maps
+- fix: clean up search index temp files and page maps
+- fix: skip missing pages during search precompute
+- fix: tolerate concurrent HTML cache patch creation
+- fix: clean up worker capture and page-cost temp files
+- fix: normalize a base without a leading slash in link checks
+- fix: refuse to prune an HTML cache with unknown entries
+- fix: only mark shard transform caches as dirty
+- fix: match unquoted anchor ids in link checks
+- fix: never prune HTML generations through a symlink
+- fix: refresh the inline page hash map on an HTML cache hit
+- docs: note inline hash map refresh in HTML cache hits
+
 ## [0.6.0] - 2026-12-04
 
 ### Changes

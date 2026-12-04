@@ -271,7 +271,7 @@ vitepress-fast                      # 平时跑，直接读缓存
 - 高亮模式（`shiki` / `hljs` / `none`）和 tree-shaking 开关；
 - 完整的 `.vitepress` 配置/主题目录，以及从目录外导入的 `configDeps`。
 
-命中时会重写 app/style/font URL、`modulepreload` 列表、metadata 脚本和页脚 Build Time，并从缓存 HTML 里恢复社交图标，保证 `vp-icons.css` 不缺图标。其余内容和重新渲染逐字节一致（测试会对比“全新构建 / 首次写缓存 / 第二次命中”三份输出）。没有源文件的页面（例如合成的 `404.html`）始终正常渲染。
+命中时会重写 app/style/font URL、`modulepreload` 列表、内联页面哈希表、metadata 脚本和页脚 Build Time，并从缓存 HTML 里恢复社交图标，保证 `vp-icons.css` 不缺图标。其余内容和重新渲染逐字节一致（测试会对比“全新构建 / 首次写缓存 / 第二次命中”三份输出）。没有源文件的页面（例如合成的 `404.html`）始终正常渲染。
 
 这个缓存默认关闭，因为它会跳过 VitePress 的 SSR 钩子。如果主题在 `transformHtml` / `postRender` 里注入请求相关或时间相关的 HTML，就不要开。构建后的链接和锚点检查仍然读取最终 `dist/`，所以 `--check-links --check-anchors` 可以和缓存一起用。
 

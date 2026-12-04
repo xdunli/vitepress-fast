@@ -274,7 +274,7 @@ A cache hit is not a blind file copy. The cached page is keyed by:
 - the highlight mode (`shiki` / `hljs` / `none`) and tree-shaking setting;
 - the complete `.vitepress` config/theme tree and any `configDeps` imported from outside it.
 
-On a hit the build rewrites the app/style/font URLs, the `modulepreload` list, the metadata script and the footer Build Time, and restores social icons from the stored markup so `vp-icons.css` stays complete. Everything else is byte-identical to a fresh render (the test suite compares a fresh build, the first cache write and a second cache hit). Pages without a source file, such as the synthetic `404.html`, are always rendered normally.
+On a hit the build rewrites the app/style/font URLs, the `modulepreload` list, the inline page hash map, the metadata script and the footer Build Time, and restores social icons from the stored markup so `vp-icons.css` stays complete. Everything else is byte-identical to a fresh render (the test suite compares a fresh build, the first cache write and a second cache hit). Pages without a source file, such as the synthetic `404.html`, are always rendered normally.
 
 The cache is opt-in because it skips VitePress' SSR hooks. If your theme injects request-specific or time-specific HTML in `transformHtml` / `postRender`, leave it off. Internal link and anchor checks still read the final `dist/`, so `--check-links --check-anchors` work with cached pages.
 
