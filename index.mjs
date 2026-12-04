@@ -481,8 +481,15 @@ function writeShikiCacheFile(file, salt, entries) {
   const out = zlib.gzipSync(Buffer.from(payload), { level: 9 })
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, out)
-  fs.renameSync(tmp, file)
+  try {
+    fs.writeFileSync(tmp, out)
+    fs.renameSync(tmp, file)
+  } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true })
+    } catch {}
+    throw err
+  }
 }
 
 // Cache Shiki's rendered HTML per code block.
