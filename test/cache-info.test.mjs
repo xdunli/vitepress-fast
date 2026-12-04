@@ -30,6 +30,14 @@ test('inspectCache reports sizes, html generations and groups', () => {
   assert.equal(stats.groups.html.files, 2)
 })
 
+test('inspectCache does not pollute prototypes from cache file names', () => {
+  const root = fixture()
+  fs.writeFileSync(path.join(root, '__proto__'), 'x')
+  const stats = inspectCache(root)
+  assert.equal({}.files, undefined)
+  assert.equal(stats.groups['__proto__'].files, 1)
+})
+
 test('pruneHtmlGenerations keeps the newest generations and other cache files', () => {
   const root = fixture()
   const old = new Date('2020-01-01T00:00:00Z')
