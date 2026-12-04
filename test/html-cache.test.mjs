@@ -275,3 +275,18 @@ test('refuses a symlinked HTML cache generation', (t) => {
   }
   assert.throws(() => makeHtmlCache(config, cacheDir, fp), /symlinked HTML cache generation/)
 })
+
+test('refuses a symlinked HTML cache root', (t) => {
+  const { root, config } = fixture()
+  const cacheDir = path.join(root, 'cache')
+  const external = path.join(root, 'external-cache')
+  fs.mkdirSync(external, { recursive: true })
+  try {
+    fs.symlinkSync(external, cacheDir, process.platform === 'win32' ? 'junction' : 'dir')
+  } catch {
+    t.skip('symlinks are unavailable')
+    return
+  }
+  assert.throws(() => makeHtmlCache(config, cacheDir, 'b'.repeat(64)), /symlinked HTML cache root/)
+  assert.deepEqual(fs.readdirSync(external), [])
+})
