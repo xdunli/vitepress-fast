@@ -53,6 +53,7 @@ const keep = argv.includes('--keep')
 const noFast = argv.includes('--no-fast')
 const htmlCache = argv.includes('--html-cache') && !noFast
 const htmlStatsFile = arg('html-stats', '')
+const buildTime = arg('build-time', '')
 const cacheMaxHtmlGenerations = Math.max(
   0,
   Math.floor(Number(arg('cache-max-html-generations', '0')) || 0)
@@ -335,6 +336,7 @@ function runWorker(i) {
     if (pageAssignment) args.push('--pages-file', path.join(workRoot, `pages-${i}.json`))
     if (htmlCache && htmlFp) {
       args.push('--html-cache-dir', path.join(cacheDir, 'html'), '--html-fp', htmlFp)
+      if (buildTime) args.push('--build-time', buildTime)
       if (htmlStatsFile) args.push('--html-stats', path.join(workRoot, `html-stats-${i}.json`))
     }
 

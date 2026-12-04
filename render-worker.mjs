@@ -35,6 +35,7 @@ const stateFile = path.resolve(arg('state', ''))
 const iconsFile = arg('icons', '')
 const htmlCacheDir = arg('html-cache-dir', '')
 const htmlFp = arg('html-fp', '')
+const buildTime = arg('build-time', '')
 const htmlStatsFile = arg('html-stats', '')
 const concurrency = Number(arg('concurrency', '0')) || 0
 
@@ -56,7 +57,7 @@ cfg.pages = selected.filter((_, i) => i % total === shard)
 let htmlCache = null
 if (htmlCacheDir && htmlFp && !usesRolldown()) {
   try {
-    htmlCache = makeHtmlCache(cfg, htmlCacheDir, htmlFp)
+    htmlCache = makeHtmlCache(cfg, htmlCacheDir, htmlFp, buildTime ? { buildTime } : {})
   } catch {
     htmlCache = null
   }

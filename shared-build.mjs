@@ -48,6 +48,7 @@ const keep = argv.includes('--keep')
 const noFast = argv.includes('--no-fast')
 const htmlCache = argv.includes('--html-cache') && !noFast
 const htmlStatsFile = arg('html-stats', '')
+const buildTime = arg('build-time', '')
 const cacheMaxHtmlGenerations = Math.max(
   0,
   Math.floor(Number(arg('cache-max-html-generations', '0')) || 0)
@@ -498,6 +499,7 @@ function runRender(i) {
         '--html-cache-dir', path.join(buildCacheDir, 'html'),
         '--html-fp', htmlFp
       )
+      if (buildTime) args.push('--build-time', buildTime)
       if (htmlStatsFile) args.push('--html-stats', path.join(workRoot, `html-stats-${i}.json`))
     }
     const child = spawn(process.execPath, args, {

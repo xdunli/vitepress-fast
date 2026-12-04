@@ -50,6 +50,7 @@ const captureSearchFile = arg('capture-search', '')
 const pagesFile = arg('pages-file', '')
 const htmlCacheDir = arg('html-cache-dir', '')
 const htmlFp = arg('html-fp', '')
+const buildTime = arg('build-time', '')
 const htmlStatsFile = arg('html-stats', '')
 const noFast = argv.includes('--no-fast')
 
@@ -100,7 +101,7 @@ await build(root, {
     }
     if (htmlCacheDir && htmlFp) {
       try {
-        htmlCache = makeHtmlCache(cfg, htmlCacheDir, htmlFp)
+        htmlCache = makeHtmlCache(cfg, htmlCacheDir, htmlFp, buildTime ? { buildTime } : {})
         cfg.__vpFastHtmlCache = htmlCache
       } catch {
         htmlCache = null

@@ -653,6 +653,11 @@ if (!argv.includes('--no-shard')) {
   }
 
   const args = [path.join(here, shared ? 'shared-build.mjs' : 'shard-build.mjs')]
+  const buildTimeFile = path.join(repoRoot, '.buildtime')
+  const buildTime = fs.existsSync(buildTimeFile)
+    ? fs.readFileSync(buildTimeFile, 'utf8').trim()
+    : new Date().toLocaleString('zh-CN')
+  args.push('--build-time', buildTime)
   const htmlStatsFile = argv.includes('--html-cache')
     ? path.join(os.tmpdir(), `vitepress-fast-html-stats-${process.pid}-${Date.now()}.json`)
     : ''
