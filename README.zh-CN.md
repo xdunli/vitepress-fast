@@ -28,6 +28,7 @@ VitePress 默认在单个 Node 进程里渲染整站。`vitepress-fast` 把页�
 
 - [为什么快](#为什么快)
 - [安装](#安装)
+- [CI](#ci)
 - [实测数据](#实测数据)
 - [版本兼容](#版本兼容)
 - [用法](#用法)
@@ -77,6 +78,70 @@ npm install -D vitepress-fast
 CLI 默认在 `./docs` 找站点，并从项目里解析 `vitepress`，所以用的永远是你已经装好的版本。站点不在默认位置时加 `--root <dir>`。
 
 > **环境要求：** Node 18+（VitePress 2 需要 Node 20+），VitePress 1.6.x 或 2.0.0-alpha，Vite 5–8。Windows、macOS、Linux 都可以。
+
+## CI
+
+`vitepress-fast` 可以直接替换 `vitepress build`，CI 里的安装和构建步骤与本地一致。大站点不要把堆上限只写在 CLI 命令上：共享 bundle 和渲染 worker 是 CLI 拉起的子进程，它们继承的是 `NODE_OPTIONS`，不是父进程的命令行参数。
+
+### GitHub Actions
+
+```yaml
+name: Docs
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run docs:build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+把 `path` 换成你的 `outDir`。如果部署到别处，把两个 Pages step 换成自己的上传/部署 action。要复用热缓存，可以给 `node_modules/.cache/vitepress-fast` 加 `actions/cache@v4`；如果 CI 每次都从干净 checkout 开始，HTML cache 保持关闭更简单。
+
+### CNB
+
+```yaml
+main:
+  push:
+    - name: docs
+      docker:
+        image: node:22
+      env:
+        NODE_OPTIONS: --max-old-space-size=8192
+      stages:
+        - name: build
+          script: |
+            npm ci
+            npm run docs:build
+```
+
+把 `NODE_OPTIONS` 放在 job（或 pipeline）级。`node --max-old-space-size=8192 node_modules/vitepress-fast/cli.mjs` 只改 CLI 父进程；共享 bundle 和渲染 worker 由 CLI 再 spawn，仍会按 Node 默认堆启动。放进环境变量后它们才会一起继承。16 GB runner 上 8192 是合适起点；如果超大站点仍然 OOM，降低 `--workers` 或退回 `--shard`（代价是跨分片 SPA 导航不再安全）。
 
 ## 实测数据
 
@@ -326,7 +391,7 @@ CI 里可以把 `node_modules/.cache/vitepress-fast/transform-cache.json.gz` 作
 5. `shard-merge.mjs` 把各分片目录硬链接进 `dist/`，合并 `hashmap.json`，重写 metadata chunk，并重写每页内联的 `window.__VP_HASH_MAP__`，旧版分片路径下客户端也能跳到所有页面。
 6. 计时结束后，分片目录由独立进程清理，不会算进构建耗时。
 
-分片模式下 VitePress 自带的 dead-link 检查会被关闭（worker 只认识自己的页面），构建完成后用 `--check-links` 校验正文内链：只扫每页 `<main>`，支持 `base`、`cleanUrls`、锚点和相对链接，发现死链以非零码退出。再加 `--check-anchors` 会把 `#fragment` 锚点也解析到生成的 HTML 上，报告里分别统计死链和坏锚点。加 `--check-assets` 会额外校验整份文档（含 head）里的本地 `<img src>`、`<img srcset>`、`<script src>`、媒体 `src` 以及资源型 `<link href>`（stylesheet、icon、preload、manifest）；外链、`data:` 等协议会跳过。`verify-shard.mjs` 也会跑同一套检查并支持 `--check-anchors`、`--check-assets`（`--no-links` 可关闭）。
+分片模式下 VitePress 自带的 dead-link 检查会被关闭（worker 只认识自己的页面），构建完成后用 `--check-links` 校验正文内链：只扫每页 `<main>`，支持 `base`、`cleanUrls`、锚点和相对链接，发现死链以非零码退出。再加 `--check-anchors` 会把 `#fragment` 锚点也解析到生成的 HTML 上，报告里分别统计死链和坏锚点。加 `--check-assets` 会额外校验整份文档（含 head）里的本地 `<img src>`、`<img srcset>`、`<script src>`、媒体 `src`、图片型 `<input src>`、`<embed>`、`<object data>` 以及资源型 `<link href>`（stylesheet、icon、preload、manifest）；外链、`data:` 等协议会跳过。`verify-shard.mjs` 也会跑同一套检查并支持 `--check-anchors`、`--check-assets`（`--no-links` 可关闭）。
 
 public 文件只在父进程里链接一次（在 worker 渲染的同时），分片本身不再复制或链接 `public/`。
 

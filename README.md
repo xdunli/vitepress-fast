@@ -28,6 +28,7 @@ Every run starts from an empty cache and a clean output directory, the same way 
 
 - [Why it is fast](#why-it-is-fast)
 - [Install](#install)
+- [CI](#ci)
 - [Measured results](#measured-results)
 - [Compatibility](#compatibility)
 - [Usage](#usage)
@@ -79,6 +80,70 @@ Point a script at the CLI:
 The CLI looks for the site in `./docs` and reads `vitepress` from the project, so it always uses the version you already have. Use `--root <dir>` if your site lives elsewhere.
 
 > **Requirements:** Node 18+ (Node 20+ for VitePress 2), VitePress 1.6.x or 2.0.0-alpha, Vite 5–8. Works on Windows, macOS and Linux.
+
+## CI
+
+`vitepress-fast` is a drop-in replacement for `vitepress build`, so CI needs the same install and build steps. For large sites, set a heap limit through the environment rather than only on the CLI command: the shared bundle and render workers are child processes, and they inherit `NODE_OPTIONS`, not the parent's command-line flags.
+
+### GitHub Actions
+
+```yaml
+name: Docs
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run docs:build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+Replace `docs/.vitepress/dist` with your `outDir`. If you deploy somewhere else, replace the two Pages steps with your upload/deploy action. To reuse warm caches, add `actions/cache@v4` for `node_modules/.cache/vitepress-fast`; keep the HTML cache disabled if your CI always starts from a clean checkout.
+
+### CNB
+
+```yaml
+main:
+  push:
+    - name: docs
+      docker:
+        image: node:22
+      env:
+        NODE_OPTIONS: --max-old-space-size=8192
+      stages:
+        - name: build
+          script: |
+            npm ci
+            npm run docs:build
+```
+
+Set `NODE_OPTIONS` at the job (or pipeline) level. `node --max-old-space-size=8192 node_modules/vitepress-fast/cli.mjs` only changes the CLI parent; the shared bundle and render workers are spawned by the CLI and would still start with Node's default heap. With the environment variable they all inherit the limit. On a 16 GB runner, `8192` is a good starting point; if a very large site still runs out of memory, reduce `--workers` or fall back to `--shard` (at the cost of cross-shard SPA navigation).
 
 ## Measured results
 
@@ -329,7 +394,7 @@ Disable it with `--no-cache-transforms` when debugging a transform.
 5. `shard-merge.mjs` hard-links the shard trees into `dist/`, unions `hashmap.json`, rewrites the metadata chunk, and rewrites each page's inline `window.__VP_HASH_MAP__` so client-side navigation can resolve every page even on the legacy path.
 6. Shard directories are deleted in a detached process after the timer stops, so cleanup never shows up in the measured build time.
 
-Pass `--check-links` to validate internal links after the build: it scans the `<main>` region of every page (so language switchers and theme navigation do not produce false positives), understands `base`, `cleanUrls`, anchors and relative links, and exits non-zero on the first dead page link. Add `--check-anchors` to resolve `#fragment` targets against the generated HTML as well; it reports broken links and broken anchors separately in the `links` section. Add `--check-assets` to verify local `<img src>`, `<img srcset>`, `<script src>`, media `src` and asset `<link href>` (stylesheet, icon, preload, manifest) references across the whole document, including the head; external, `data:` and other scheme URLs are skipped. `verify-shard.mjs` runs the same check and supports `--check-anchors` and `--check-assets` (`--no-links` skips it).
+Pass `--check-links` to validate internal links after the build: it scans the `<main>` region of every page (so language switchers and theme navigation do not produce false positives), understands `base`, `cleanUrls`, anchors and relative links, and exits non-zero on the first dead page link. Add `--check-anchors` to resolve `#fragment` targets against the generated HTML as well; it reports broken links and broken anchors separately in the `links` section. Add `--check-assets` to verify local `<img src>`, `<img srcset>`, `<script src>`, media `src`, image `<input src>`, `<embed>`, `<object data>` and asset `<link href>` (stylesheet, icon, preload, manifest) references across the whole document, including the head; external, `data:` and other scheme URLs are skipped. `verify-shard.mjs` runs the same check and supports `--check-anchors` and `--check-assets` (`--no-links` skips it).
 
 Public files are linked into `dist/` once, in the parent, while the workers render; the shards themselves do not copy or link `public/`.
 

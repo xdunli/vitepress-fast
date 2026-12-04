@@ -168,6 +168,22 @@ test('asset checking is opt-in and resolves local img, script and link targets',
   )
 })
 
+test('asset checking covers image inputs, embeds and object data', () => {
+  const root = site(
+    '<input type="image" src="/assets/img.png">' +
+      '<input type="text" src="/assets/not-an-asset.png">' +
+      '<embed src="/assets/missing.bin">' +
+      '<object data="/assets/obj.bin"></object>'
+  )
+  fs.mkdirSync(path.join(root, 'assets'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'assets', 'img.png'), 'png')
+  fs.writeFileSync(path.join(root, 'assets', 'obj.bin'), 'obj')
+  const result = checkLinks(root, { checkAssets: true })
+  assert.equal(result.assetsChecked, 3)
+  assert.equal(result.assetsBroken, 1)
+  assert.equal(result.broken[0].href, '/assets/missing.bin')
+})
+
 test('asset checking understands a configured base and skips query strings', () => {
   const root = site(
     '<img src="/docs/assets/img.png?v=2"><img src="/docs/assets/missing.png#x">'

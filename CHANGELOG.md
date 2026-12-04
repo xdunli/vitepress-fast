@@ -4,6 +4,39 @@ All notable changes to this project will be documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 semantic versioning.
 
+## [0.8.0] - 2026-12-04
+
+### Changes
+
+- fix: do not fail a successful build when the shiki cache cannot be merged
+- fix: never clean cache through a symlink
+- fix: refuse a symlinked HTML cache generation
+- fix: reject the empty bytes range instead of serving one byte
+- fix: reject a serve root that is not a directory
+- fix: normalise HTML cache fingerprints to lowercase
+- feat: protect a specific HTML generation in cache prune
+- feat: check local asset references with --check-assets
+- fix: honor explicit highlight, treeshake and concurrency under --no-fast
+- feat: check video poster references as assets
+- feat: send X-Content-Type-Options from the preview server
+- docs: mention asset counts in the report table
+- fix: never wipe a cached hash map with an empty renderer map
+- refactor: centralize the link-check request predicate
+- feat: follow link imagesrcset candidates when checking assets
+- fix: serialise snapshot saves with a sibling lock
+- fix: serialise snapshot restores with the same lock
+- feat: surface unknown html cache entries in cache info
+- fix: clean up snapshot lock when writing its owner fails
+- test: cover stale snapshot lock reclamation
+- feat: enable asset checks in verify-shard
+- fix: replace symlinked dirs while linking public files
+- fix: do not follow symlinked destinations in linkTree
+- fix: refuse a symlinked HTML cache root
+- fix: keep served files inside the real root after symlinks
+- fix: refuse filesystem roots in snapshot paths
+- fix: retry snapshot lock when the owner releases it
+- feat: check image inputs, embeds and object data assets
+
 ## [0.7.0] - 2026-12-04
 
 ### Changes
@@ -138,4 +171,93 @@ semantic versioning.
 - fix: invalidate HTML cache when local source components change
 - feat: include HTML cache hit rate in build reports
 - fix: protect the current HTML generation during automatic pruning
+
+## [0.3.0] - 2026-12-03
+
+### Changes
+
+- fix(build): default to shared bundle to keep SPA navigation working
+- fix(build): abort capture polling when a shard worker fails
+- fix(merge): merge sitemap entries from all shards
+- fix(cli): honor --out-dir in the single-process build path
+- fix(serve): handle stream errors when a static file disappears
+- fix(search): surface missing captures instead of silently indexing
+- fix(cache): include all files when srcDir is repo root
+- perf(cache): write only delta entries from shard workers
+- fix(cache): derive plugin cache tag from package version
+- fix(serve): require path boundary when stripping base prefix
+- fix(cache): hash full internal chunk source and write atomically
+- fix(verify): fail on missing baseline and guard malformed output
+- fix(search): never cache a partial rebuilt index
+- fix(build): stop sibling workers on first failure
+- fix(search): index heading-only sections and correct breadcrumbs
+- fix(build): clean shared temp dir on early pipeline failures
+- fix(profile): only wrap hooks the plugin actually defines
+- fix(build): scope cacheDir patch to resolveViteConfig
+- docs: describe shared-bundle default and legacy shard flags
+- fix(search): include site config in index cache fingerprint
+- fix(build): preserve chunk code for MPA render workers
+- fix(cli): forward --root to sharded build children
+- fix(build): carry hljs stylesheet link into shared render workers
+- fix(search): skip search:false pages in capture index
+- fix(workers): respect cgroup memory limit when sizing auto workers
+- fix(build): stop sibling render workers when one fails
+- fix(verify): discover footer page instead of hardcoded sample path
+- fix(verify): strip site.base from asset refs before existence check
+- fix(cli): validate numeric flags and reject flag-like values
+
+## [0.2.0] - 2026-12-03
+
+### Changes
+
+- fix(build): merge theme chunks into framework to avoid circular chunk dependency
+- perf(build): balance shards by measured page cost
+- perf(build): memoize source fingerprint per build
+- perf(cache): write transform cache at gzip level 6
+- fix(build): retry dist cleanup on transient Windows lock errors
+- docs: document adaptive shard balancing
+- fix(build): resolve page cost keys through VitePress rewrite mappings
+- perf(build): parallelize source fingerprint file reads
+- perf(build): parallelize snapshot fingerprint file reads
+- perf(build): parallelize html cache fingerprint file reads
+- perf(search): parallelize source file reads in collectDocs
+- perf(build): parallelize source fingerprint file reads in shared mode
+- perf(build): parallelize sequential shard file reads in merge phase
+- perf(snapshot): parallelize rewriteBuildTime file reads
+- perf(cache): parallelize shiki cache part reads
+- perf(build): merge transform cache parts once after all workers
+- perf(build): parallelize public dir hardlinking
+- perf(build): deduplicate mkdir calls in shard merge
+- perf(build): clear previous dist while shard workers start
+- docs: describe deferred cache merge and overlapped dist cleanup
+- fix(cache): write merged caches atomically
+- perf(cache): skip redundant target read in deferred merge
+- perf(build): async remove in public dir linking
+- fix(cache): write search index cache atomically
+- fix(cache): write page costs atomically
+- fix(release): stage npm publish and fix bin path
+
+## [0.1.0] - 2026-12-03
+
+### Changes
+
+- chore: initial commit
+- feat(chunks): cheaper manual chunk graph
+- feat(profile): build profiling tools
+- feat(git): one git log call for lastUpdated
+- feat(cache): transform and html page caches
+- feat(verify): verify shard output
+- feat(search): extract and precompute the search index
+- feat(list): list code pages and serve
+- feat(build): compatibility layer and workers
+- feat(parallel): shard pages across workers
+- feat(search): precompute the search index
+- feat(build): shared build pipeline
+- feat(parallel): shard build and merge
+- feat(build): main entry point
+- feat(cli): command line interface
+- docs: README in English and Chinese
+- chore: package metadata
+- ci: smoke build and release workflows
+- fix(release): look up CI runs without the head_sha filter
 
