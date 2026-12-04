@@ -521,6 +521,10 @@ const log = (...p) => console.log(`[vitepress-fast +${((Date.now() - t0) / 1000)
 let lastLinkResult = null
 let lastHtmlStats = null
 let lastHtmlCacheActive = null
+const linkChecksRequested = () =>
+  argv.includes('--check-links') ||
+  argv.includes('--check-anchors') ||
+  argv.includes('--check-assets')
 // VitePress disables its dead-link check on the parallel paths, so run it on
 // the merged result instead. Only page content is checked; theme links such as
 // the language switcher are allowed to point outside the current locale.
@@ -649,10 +653,7 @@ async function snapshotContext() {
 // normal build path. Honour --check-links / --check-anchors here too,
 // otherwise those flags would silently pass on cached output.
 async function finishSnapshot(mode) {
-  const requested =
-    argv.includes('--check-links') ||
-    argv.includes('--check-anchors') ||
-    argv.includes('--check-assets')
+  const requested = linkChecksRequested()
   const linksOk = !requested || (await checkOutputLinks())
   await writeReport(linksOk, mode)
   log('TOTAL', ((Date.now() - t0) / 1000).toFixed(2), 's')
@@ -774,7 +775,7 @@ if (!argv.includes('--no-shard')) {
     if (shared) log('shared build failed; pass --shard to retry with per-shard bundling (cross-shard SPA navigation will be unsafe)')
     process.exit(code)
   }
-  const linksOk = !(argv.includes('--check-links') || argv.includes('--check-anchors') || argv.includes('--check-assets')) || (await checkOutputLinks())
+  const linksOk = !linkChecksRequested() || (await checkOutputLinks())
   await writeReport(linksOk, mode)
   if (!linksOk) process.exit(1)
 
@@ -932,7 +933,7 @@ try {
     }
   }
 
-  const linksOk = !(argv.includes('--check-links') || argv.includes('--check-anchors') || argv.includes('--check-assets')) || (await checkOutputLinks())
+  const linksOk = !linkChecksRequested() || (await checkOutputLinks())
   await writeReport(linksOk, 'single')
   if (!linksOk) process.exitCode = 1
 
