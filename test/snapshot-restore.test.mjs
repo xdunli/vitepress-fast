@@ -64,3 +64,20 @@ test('saveSnapshot refuses to overwrite a non-snapshot directory', () => {
   assert.throws(() => saveSnapshot(snapshot, dist, 'fp', 'now'), /not a vitepress-fast snapshot/)
   assert.equal(fs.readFileSync(path.join(snapshot, 'important.txt'), 'utf8'), 'keep me')
 })
+
+test('saveSnapshot refuses a snapshot path that overlaps the output', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vpf-snapshot-overlap-'))
+  const dist = path.join(root, 'dist')
+  fs.mkdirSync(dist, { recursive: true })
+  fs.writeFileSync(path.join(dist, 'index.html'), '<html></html>')
+
+  assert.throws(
+    () => saveSnapshot(path.join(dist, 'snapshot'), dist, 'fp', 'now'),
+    /inside its own output/
+  )
+
+  const snapshot = path.join(root, 'snapshot')
+  const out = path.join(snapshot, 'out')
+  fs.mkdirSync(out, { recursive: true })
+  assert.throws(() => saveSnapshot(snapshot, out, 'fp', 'now'), /inside its own output/)
+})
