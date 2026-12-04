@@ -120,6 +120,14 @@ test('pruneHtmlGenerations can report a dry run without deleting', () => {
   assert.equal(fs.existsSync(path.join(root, 'html', '2222222222222222')), true)
 })
 
+test('cleanCache refuses an unknown empty directory unless forced', () => {
+  const root = fixture()
+  fs.mkdirSync(path.join(root, 'empty-user-folder'))
+  assert.throws(() => cleanCache(root), /non-cache entries/)
+  assert.equal(fs.existsSync(path.join(root, 'empty-user-folder')), true)
+  assert.equal(cleanCache(root, { force: true }).removed, true)
+})
+
 test('cleanCache --html-only keeps the rest of the cache', () => {
   const root = fixture()
   const result = cleanCache(root, { htmlOnly: true })
