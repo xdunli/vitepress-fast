@@ -546,7 +546,7 @@ async function writeReport(ok, mode) {
       htmlGenerations: stats.htmlGenerations
     }
   } catch {}
-  writeBuildReport(path.resolve(file), {
+  const written = writeBuildReport(path.resolve(file), {
     ok,
     mode,
     version: packageVersion(),
@@ -588,6 +588,9 @@ async function writeReport(ok, mode) {
         }
       : undefined
   })
+  if (!written) {
+    console.error(`[vitepress-fast] failed to write report: ${path.resolve(file)}`)
+  }
 }
 
 function runChild(args) {
