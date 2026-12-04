@@ -42,6 +42,11 @@ test('base prefixes are stripped before resolving', () => {
   assert.equal(checkLinks(root, { base: '/docs/' }).broken.length, 0)
 })
 
+test('a bare base URL maps to the site root and duplicate slashes are normalized', () => {
+  const root = site('<a href="/docs">home</a><a href="/docs//guide/one.html">one</a>')
+  assert.deepEqual(checkLinks(root, { base: '/docs/' }).broken, [])
+})
+
 test('relative links resolve against the page directory', () => {
   const root = site('')
   fs.writeFileSync(
